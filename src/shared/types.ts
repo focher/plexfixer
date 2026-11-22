@@ -10,6 +10,8 @@
  * Probe results (normalised ffprobe output)
  * ------------------------------------------------------------------ */
 
+import type { CatalogPatch } from './plex/catalog/types.js'
+
 export type TrackKind = 'video' | 'audio' | 'subtitle' | 'attachment' | 'data'
 
 export interface StreamDisposition {
@@ -197,13 +199,12 @@ export type FindingCode =
   // what the file says about itself
   | 'metadata-missing'
   /**
-   * Anything a rule the user wrote reported.
+   * What a rule the user wrote reported: the rule's own id, `user.<name>`.
    *
-   * One code for all of them rather than a code each: a code is how the rest
-   * of the app recognises a finding it has built-in knowledge about, and there
-   * is none to have about a rule written this morning.
+   * A code each, so each rule is a flag of its own — its own chip, and its
+   * own choice of repair, including a repair script.
    */
-  | 'custom'
+  | `user.${string}`
 
 export interface Finding {
   code: FindingCode
@@ -436,12 +437,27 @@ export interface RepairPlan {
    * keys — nothing reaches ffmpeg's argument list that was not on it.
    */
   metadataTags?: Record<string, string>
+  /**
+   * Repair scripts to run on the file once ffmpeg has written it, in order.
+   * Absent on a plan that runs none.
+   */
+  scriptSteps?: ScriptStep[]
   /** Findings this plan does not address. */
   unresolved: Finding[]
   /** True when a safe (lossless) plan cannot fix every blocker. */
   requiresTranscode: boolean
   /** Rough note about cost, e.g. "stream copy" / "GPU video re-encode". */
   costNote: string
+}
+
+/** One repair script a plan runs, and the flags it was bound to that led to it. */
+export interface ScriptStep {
+  /** The script's folder name; its repair id is `script.<id>`. */
+  script: string
+  /** The parameters the user set for it; the manifest supplies the rest. */
+  params: Record<string, number | boolean | string | readonly string[]>
+  /** The flags on this file that are bound to the script. */
+  flags: FindingCode[]
 }
 
 export type FileVerdict =
@@ -537,38 +553,9 @@ export interface AppSettings {
 
   /** Target container for remuxes. */
   targetContainer: 'mp4' | 'mkv'
-  /** Convert MKV to MP4 where the streams allow it. */
-  remuxMkvToMp4: boolean
-  /**
-   * Measure every text subtitle against the audio during a repair and correct
-   * what is out of step.
-   *
-   * Off by default, because it is the one thing in a repair whose cost is not
-   * proportional to the file: silence detection reads the audio from end to
-   * end, which is twenty seconds to a minute on a feature film, whether or not
-   * anything turns out to be wrong.
-   */
-  resyncSubtitlesOnRepair: boolean
-  /** Drop image-based (PGS/VobSub) subtitles when remuxing to MP4. */
-  dropImageSubtitlesOnMp4: boolean
-  /**
-   * What to do with a file whose every audio track needs converting.
-   *
-   * `add` keeps the originals and puts one AAC track beside them, which is the
-   * right answer for a disc rip: the lossless track is the reason the file is
-   * forty gigabytes, and throwing it away to fix a compatibility problem is a
-   * poor trade. `replace` re-encodes the offending tracks in place of
-   * themselves, for somebody who wants one audio track and wants it to play.
-   * `off` leaves the file alone and says so — the findings stay on the report
-   * as unresolved, because they are.
-   */
-  compatibilityAudio: 'add' | 'replace' | 'off'
-  /** Treat HEVC as compatible (modern client fleet only). */
-  allowHevc: boolean
-  /** Highest H.264 level to accept without flagging, e.g. 41 for Level 4.1. */
-  maxH264Level: number
-  /** Flag resolutions above this height. */
-  maxHeight: number
+  // The thresholds that only one module reads — HEVC, the H.264 level, the
+  // height ceiling, compatibility audio, subtitle resync and dropping, MKV
+  // rewrapping — are that module's parameters, in the catalog.
 
   /** Where repaired files are written. */
   outputPlacement: OutputPlacement
@@ -822,6 +809,13 @@ export interface AppSettings {
    * list and is shown as broken rather than being dropped.
    */
   userModules: { id: string; script: string }[]
+
+  /**
+   * What the user changed about the catalog: which flags are kept, what they
+   * are called, what answers them, and the status tiles. Only the differences
+   * from the shipped `default.json` are stored, so resetting is emptying this.
+   */
+  catalog: CatalogPatch
 }
 
 /**
@@ -889,6 +883,10 @@ export type JobPhase =
   | 'subtitles'
   /** Rewriting a Dolby Vision profile 7 stream as single-layer 8.1. */
   | 'dolby-vision'
+  /** One repair script, start to exit. */
+  | 'script'
+  /** Probing the finished file and running the checks on it again. */
+  | 'recheck'
   /** Queued to finished. */
   | 'total'
 
@@ -967,6 +965,10 @@ export type JobStage =
   | 'subtitles'
   /** Rewriting a Dolby Vision profile 7 stream as single-layer 8.1. */
   | 'dolby-vision'
+  /** Running repair scripts on what ffmpeg wrote. */
+  | 'scripts'
+  /** Probing the finished file and running the checks on it again. */
+  | 'recheck'
   | 'finished'
 
 /**
@@ -1031,6 +1033,14 @@ export interface Job {
    * instead of showing a bar that has silently stopped moving.
    */
   updatedAt?: number
+  /**
+   * The finished file as the re-check probed it, when the repairs asked for
+   * one. The library takes it as the file's new scan, so its row is current
+   * without a rescan.
+   */
+  rechecked?: MediaFile
+  /** Flags the job set out to fix that the re-check still found. */
+  remaining?: FindingCode[]
 }
 
 /* ------------------------------------------------------------------ *

@@ -18,8 +18,8 @@
  */
 
 import { useEffect, useRef, useState } from 'react'
-import type { ResultFacet } from '@shared/plex/facets.js'
-import { FACET_INFO, FACET_ORDER } from '@shared/plex/facets.js'
+import { flagDef } from '@shared/plex/catalog/resolve.js'
+import { FLAG_CATEGORY_LABEL, FLAG_CATEGORY_ORDER, type Catalog, type FlagCategory } from '@shared/plex/catalog/types.js'
 import { codecFilterActive, type CodecCounts, type CodecFilter, type CodecKind } from '@shared/plex/codecs.js'
 import { FilterIcon, SearchIcon } from './icons.js'
 
@@ -105,14 +105,38 @@ export function HidePassed({ on, count, onChange }: HidePassedProps): React.JSX.
 }
 
 export interface FilterMenuProps {
-  counts: Record<ResultFacet, number>
-  active: Set<ResultFacet>
+  /** Names, groups and hides the flags. */
+  catalog: Catalog
+  /** How many files carry each flag; only flags present are listed. */
+  counts: ReadonlyMap<string, number>
+  /** The flags that are ticked. */
+  active: ReadonlySet<string>
   codecCounts: CodecCounts
   codecs: CodecFilter
-  onToggle: (facet: ResultFacet) => void
+  onToggle: (flag: string) => void
   onToggleCodec: (kind: CodecKind, codec: string) => void
-  /** Clears the facets and both codec pickers. */
+  /** Clears the flags and both codec pickers. */
   onClear: () => void
+}
+
+/**
+ * The flags to offer, one group per catalog category, each in catalog order —
+ * which is the order the checks run in. A flag the catalog hides from the
+ * filter is left out unless it is ticked, so a ticked one can be unticked.
+ */
+function flagGroups(props: FilterMenuProps): { category: FlagCategory; flags: string[] }[] {
+  const catalogOrder = Object.keys(props.catalog.flags)
+  const rank = (flag: string): number => {
+    const at = catalogOrder.indexOf(flag)
+    return at === -1 ? catalogOrder.length : at
+  }
+  const offered = [...new Set([...props.counts.keys(), ...props.active])].filter(
+    (flag) => flagDef(props.catalog, flag).chip || props.active.has(flag)
+  )
+  return FLAG_CATEGORY_ORDER.map((category) => ({
+    category,
+    flags: offered.filter((flag) => flagDef(props.catalog, flag).category === category).sort((a, b) => rank(a) - rank(b))
+  })).filter((group) => group.flags.length > 0)
 }
 
 /** One line in the menu: a checkbox, a label, and how many it would leave. */
@@ -162,7 +186,7 @@ export function FilterMenu(props: FilterMenuProps): React.JSX.Element {
 
   // Only what this library actually contains. A row of filters for problems no
   // file here has is a longer menu that answers nothing.
-  const facets = FACET_ORDER.filter((facet) => props.counts[facet] > 0)
+  const groups = flagGroups(props)
   const codecKinds = (['video', 'audio'] as const).filter(
     (kind) => props.codecCounts[kind].size > 1 || props.codecs[kind].size > 0
   )
@@ -184,21 +208,21 @@ export function FilterMenu(props: FilterMenuProps): React.JSX.Element {
 
       {open ? (
         <div className="filter-popover" role="dialog" aria-label="Filters">
-          {facets.length > 0 ? (
-            <div className="filter-group">
-              <div className="filter-group-title">What needs doing</div>
-              {facets.map((facet) => (
+          {groups.map(({ category, flags }) => (
+            <div className="filter-group" key={category}>
+              <div className="filter-group-title">{FLAG_CATEGORY_LABEL[category]}</div>
+              {flags.map((flag) => (
                 <Check
-                  key={facet}
-                  checked={props.active.has(facet)}
-                  label={FACET_INFO[facet].label}
-                  hint={FACET_INFO[facet].hint}
-                  count={props.counts[facet]}
-                  onChange={() => props.onToggle(facet)}
+                  key={flag}
+                  checked={props.active.has(flag)}
+                  label={flagDef(props.catalog, flag).label}
+                  hint={flagDef(props.catalog, flag).hint}
+                  count={props.counts.get(flag) ?? 0}
+                  onChange={() => props.onToggle(flag)}
                 />
               ))}
             </div>
-          ) : null}
+          ))}
 
           {codecKinds.map((kind) => (
             <div className="filter-group" key={kind}>
@@ -231,6 +255,6 @@ export function FilterMenu(props: FilterMenuProps): React.JSX.Element {
 }
 
 /** Whether anything in the menu is narrowing the list. */
-export function filtersActive(active: Set<ResultFacet>, codecs: CodecFilter): boolean {
+export function filtersActive(active: ReadonlySet<string>, codecs: CodecFilter): boolean {
   return active.size > 0 || codecFilterActive(codecs)
 }
