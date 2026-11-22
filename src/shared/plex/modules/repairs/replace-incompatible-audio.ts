@@ -2,11 +2,10 @@
  * Re-encoding the audio tracks that cannot be played, in place of themselves.
  */
 
-import type { RepairModule } from '../framework.js'
-import { MAX_SAFE_CHANNELS } from '../../rules.js'
+import { defineRepair } from '../framework.js'
 import type { AudioReplacementSpec } from '../../../types.js'
 
-export const replaceIncompatibleAudio: RepairModule = {
+export const replaceIncompatibleAudio = defineRepair({
   id: 'repair.replace-incompatible-audio',
   title: 'Replace incompatible audio',
   summary: 'Re-encodes the unplayable audio tracks as AAC, in place of themselves',
@@ -27,12 +26,22 @@ export const replaceIncompatibleAudio: RepairModule = {
     'findings stay on the report as unresolved.',
   answers: ['audio-no-compatible-track', 'audio-codec-unsupported', 'audio-codec-limited', 'audio-channels-high'],
 
-  run({ settings, state }) {
+  params: {
+    maxChannels: {
+      type: 'number',
+      label: 'Most channels for a replaced track',
+      help: 'A replacement AAC track never has more channels than this.',
+      min: 2,
+      max: 8
+    }
+  },
+
+  run({ settings, state, params }) {
     if (!state.needsAudioReplacement) return {}
     if (state.incompatibleAudio.length === 0) return {}
 
     const replaceAudio: AudioReplacementSpec[] = state.incompatibleAudio.map((stream) => {
-      const channels = Math.max(2, Math.min(stream.channels || 2, MAX_SAFE_CHANNELS))
+      const channels = Math.max(2, Math.min(stream.channels || 2, params.maxChannels))
       return {
         sourceStreamIndex: stream.index,
         channels,
@@ -55,4 +64,4 @@ export const replaceIncompatibleAudio: RepairModule = {
       ]
     }
   }
-}
+})

@@ -3,11 +3,11 @@
  * rewriting the file.
  */
 
-import type { RepairModule } from '../framework.js'
+import { defineRepair } from '../framework.js'
 import { isTextSubtitle } from '../../rules.js'
 import type { TrackPlanChange } from '../../../types.js'
 
-export const resyncSubtitles: RepairModule = {
+export const resyncSubtitles = defineRepair({
   id: 'repair.resync-subtitles',
   title: 'Resync subtitles to the audio',
   summary: 'Measures each text subtitle against the speech and corrects what is out of step',
@@ -16,8 +16,8 @@ export const resyncSubtitles: RepairModule = {
     'are, and shifts — or stretches, for the ones converted between film and PAL frame rates — whatever is out ' +
     'of step. The corrected timings are written into the track as the file is rewritten.',
   howItWorks:
-    'With "Resync subtitles during a repair" on under Compatibility, every text subtitle track in the file is ' +
-    'measured. A track a rule you wrote asked for is measured whether that setting is on or not — you asked. ' +
+    'With "Measure every text subtitle" on, every text subtitle track in the file is measured. A track a rule ' +
+    'you wrote asked for is measured whether that is on or not — you asked. ' +
     'The measurement runs during the repair rather than during analysis because it reads the whole audio track, ' +
     'which takes twenty seconds to a minute on a feature film; a track that turns out to be in step is left ' +
     'exactly as it was. Picture subtitles are never measured: there are no cue times in them to compare.',
@@ -26,7 +26,17 @@ export const resyncSubtitles: RepairModule = {
     'resynced by hand from the Subtitles panel.',
   answers: ['custom'],
 
-  run({ subtitles, settings, state }) {
+  params: {
+    resyncOnRepair: {
+      type: 'boolean',
+      label: 'Measure every text subtitle',
+      help:
+        'Finding the speech reads the whole audio track, which adds twenty seconds to a minute to every repair — ' +
+        'whether or not anything turns out to be out of step. Off, only the tracks a rule asked for are measured.'
+    }
+  },
+
+  run({ subtitles, params, state }) {
     const dropped = new Set(state.dropStreams)
     const asked = new Set(state.resyncSubtitles.map((stream) => stream.index))
 
@@ -34,7 +44,7 @@ export const resyncSubtitles: RepairModule = {
       // There are no cue times in a picture subtitle to measure.
       if (!isTextSubtitle(stream.codec)) return false
       if (dropped.has(stream.index)) return false
-      return asked.has(stream.index) || settings.resyncSubtitlesOnRepair
+      return asked.has(stream.index) || params.resyncOnRepair
     })
     if (wanted.length === 0) return {}
 
@@ -58,4 +68,4 @@ export const resyncSubtitles: RepairModule = {
       ]
     }
   }
-}
+})

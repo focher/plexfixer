@@ -19,8 +19,10 @@ export const STAGE_ORDER: JobStage[] = [
   'verifying',
   'staging',
   'promoting',
+  'scripts',
   'subtitles',
   'dolby-vision',
+  'recheck',
   'finished'
 ]
 
@@ -35,6 +37,8 @@ export const STAGE_LABEL: Record<JobStage, string> = {
   promoting: 'Moving',
   subtitles: 'Subtitles',
   'dolby-vision': 'Dolby Vision',
+  scripts: 'Scripts',
+  recheck: 'Re-check',
   finished: 'Done'
 }
 
@@ -50,6 +54,8 @@ export const STAGE_DETAIL: Record<JobStage, string> = {
   promoting: 'Backing up the original and moving the repaired file into place',
   subtitles: 'Checking subtitle timing',
   'dolby-vision': 'Rewriting the Dolby Vision stream as single-layer profile 8.1',
+  scripts: 'Running repair scripts on the copied file',
+  recheck: 'Running the checks again on the repaired file',
   finished: 'Finished'
 }
 

@@ -21,7 +21,7 @@
 import { describe, expect, it } from 'vitest'
 import { buildSubtitleMuxCommand, buildSubtitleReadCommand } from '@shared/plex/command.js'
 import { analyzeFile } from '@shared/plex/analyze.js'
-import { DEFAULT_SETTINGS } from '../src/shared/defaults.js'
+import { DEFAULT_SETTINGS, settingsWith } from '../src/shared/defaults.js'
 import { mainAudio, mkv, subtitle, video } from './fixtures.js'
 
 /** Every `-map` target in order. */
@@ -164,7 +164,7 @@ describe('what the plan says about retiming', () => {
 
     expect(analyzeFile(file, DEFAULT_SETTINGS).plan.resyncSubtitles).toEqual([])
     expect(
-      analyzeFile(file, { ...DEFAULT_SETTINGS, resyncSubtitlesOnRepair: true }).plan.resyncSubtitles
+      analyzeFile(file, settingsWith({ resyncSubtitlesOnRepair: true })).plan.resyncSubtitles
     ).toEqual([2])
   })
 
@@ -177,12 +177,10 @@ describe('what the plan says about retiming', () => {
       subtitle({ index: 3, codec: 'subrip', language: 'fre' })
     ])
 
-    const plan = analyzeFile(file, {
-      ...DEFAULT_SETTINGS,
-      targetContainer: 'mkv',
-      remuxMkvToMp4: false,
-      resyncSubtitlesOnRepair: true
-    }).plan
+    const plan = analyzeFile(
+      file,
+      settingsWith({ targetContainer: 'mkv', remuxMkvToMp4: false, resyncSubtitlesOnRepair: true })
+    ).plan
     expect(plan.resyncSubtitles).toEqual([3])
   })
 })

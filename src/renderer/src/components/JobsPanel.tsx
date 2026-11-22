@@ -540,11 +540,18 @@ export default function JobsPanel({
                 {/*
                   "queued" on every waiting row says nothing about which of
                   them is about to start, which is the only thing the order is
-                  for. The first one says so.
+                  for. The first one says so. A repair that finished but left a
+                  flag it was meant to fix reads as a warning, not a success.
                 */}
-                <span className={`badge ${place === 0 ? 'info' : TONE[job.state]}`}>
-                  {place === 0 ? 'next' : job.state}
-                </span>
+                {job.state === 'done' && (job.remaining?.length ?? 0) > 0 ? (
+                  <span className="badge warn" title={`Still flagged: ${job.remaining?.join(', ')}`}>
+                    still flagged
+                  </span>
+                ) : (
+                  <span className={`badge ${place === 0 ? 'info' : TONE[job.state]}`}>
+                    {place === 0 ? 'next' : job.state}
+                  </span>
+                )}
                 <span>
                   {/*
                     The title, as the library shows it. The queue used to show

@@ -2,11 +2,11 @@
  * Whether each audio track is one clients can decode.
  */
 
-import type { CheckModule } from '../framework.js'
-import { MAX_SAFE_CHANNELS, audioCodecTier } from '../../rules.js'
+import { defineCheck } from '../framework.js'
+import { audioCodecTier } from '../../rules.js'
 import type { AudioStream, Finding } from '../../../types.js'
 
-export const audioCodec: CheckModule = {
+export const audioCodec = defineCheck({
   id: 'check.audio-codec',
   title: 'Audio codec support',
   summary: 'Tracks in formats clients cannot decode, or only some of them can',
@@ -26,7 +26,17 @@ export const audioCodec: CheckModule = {
     'converts the soundtrack for every play.',
   raises: ['audio-codec-unsupported', 'audio-codec-limited'],
 
-  run({ audio }) {
+  params: {
+    maxChannels: {
+      type: 'number',
+      label: 'Most channels a client plays',
+      help: 'A track in a format everything decodes, at no more channels than this, counts as playable everywhere.',
+      min: 1,
+      max: 16
+    }
+  },
+
+  run({ audio, params }) {
     const findings: Finding[] = []
     const incompatibleAudio: AudioStream[] = []
 
@@ -49,7 +59,7 @@ export const audioCodec: CheckModule = {
      */
     const playableCompanion = audio.some(
       (stream) =>
-        audioCodecTier(stream.codec, stream.profile) === 'universal' && stream.channels <= MAX_SAFE_CHANNELS
+        audioCodecTier(stream.codec, stream.profile) === 'universal' && stream.channels <= params.maxChannels
     )
 
     for (const stream of audio) {
@@ -101,4 +111,4 @@ export const audioCodec: CheckModule = {
     if (findings.length === 0 && incompatibleAudio.length === 0) return {}
     return { findings, signals: { incompatibleAudio } }
   }
-}
+})

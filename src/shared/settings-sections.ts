@@ -21,6 +21,7 @@ export type SettingsSectionId =
   | 'metadata'
   | 'services'
   | 'subtitles'
+  | 'catalog'
   | 'output'
   | 'transcoding'
   | 'remote'
@@ -42,6 +43,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   { id: 'metadata', label: 'Metadata', hint: 'Where titles and episodes are looked up' },
   { id: 'services', label: 'Services', hint: 'Radarr, Sonarr and Bazarr, if you run them' },
   { id: 'subtitles', label: 'Subtitles', hint: 'Finding them, timing them, writing them from the audio' },
+  { id: 'catalog', label: 'Statuses & catalog', hint: 'The status tiles, and the whole catalog as JSON' },
   { id: 'output', label: 'Output', hint: 'Where repaired files go, and backups' },
   { id: 'transcoding', label: 'Transcoding', hint: 'Encoder and quality, when a re-encode is needed' },
   { id: 'remote', label: 'Remote host', hint: 'Run the work where the files are' },

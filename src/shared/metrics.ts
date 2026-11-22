@@ -20,6 +20,8 @@ export const PHASE_LABEL: Record<JobPhase, string> = {
   promote: 'Moved into place',
   subtitles: 'Checked subtitle timing',
   'dolby-vision': 'Converted the Dolby Vision stream',
+  script: 'Ran a repair script',
+  recheck: 'Re-checked the repaired file',
   total: 'Total'
 }
 
