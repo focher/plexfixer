@@ -24,7 +24,8 @@ export const resyncSubtitles = defineRepair({
   ifDisabled:
     'Subtitle timings are carried across as they are. A track that is out of step stays out of step until it is ' +
     'resynced by hand from the Subtitles panel.',
-  answers: ['custom'],
+  answers: [],
+  answersRules: true,
 
   params: {
     resyncOnRepair: {

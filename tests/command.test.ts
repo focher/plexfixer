@@ -673,7 +673,7 @@ describe('buildRepairCommand — muxer selection', () => {
 })
 
 describe('buildRepairCommand — replacing incompatible audio', () => {
-  const settings = { ...DEFAULT_SETTINGS, compatibilityAudio: 'replace' as const }
+  const settings = settingsWith({ compatibilityAudio: 'replace' })
 
   it('encodes only the tracks named in the plan, and copies the video', () => {
     const result = analyzeFile(

@@ -17,6 +17,7 @@ mod locate;
 mod menu;
 mod models;
 mod net;
+mod plugins;
 mod process;
 mod settings;
 mod tmdb;
@@ -290,6 +291,11 @@ pub fn run() {
             process::process_start_pipeline,
             process::process_terminate,
             process::process_kill_matching,
+            plugins::plugins_list,
+            plugins::plugins_folder,
+            plugins::plugins_trust,
+            plugins::plugins_revoke,
+            plugins::plugin_start,
             menu::file_context_menu,
             save_text
         ])
