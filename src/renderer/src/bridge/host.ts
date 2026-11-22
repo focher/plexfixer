@@ -188,8 +188,11 @@ export function tauriHost(platform: string): RepairHost {
       )
     },
 
-    startScript(script: string, input: string): HostProcess {
-      return watched((id) => invoke('plugin_start', { id: script, processId: id, input }), `script ${script}`)
+    startScript(kind: 'checks' | 'repairs', script: string, input: string): HostProcess {
+      return watched(
+        (id) => invoke('plugin_start', { kind, id: script, processId: id, input }),
+        `${kind === 'checks' ? 'check' : 'repair'} script ${script}`
+      )
     },
 
     kill: (marker: string): Promise<void> => invoke('process_kill_matching', { marker })
