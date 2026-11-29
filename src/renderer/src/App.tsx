@@ -1470,10 +1470,10 @@ export default function App(): React.JSX.Element {
                 setEnvironment(await window.plexfixer.environment.refresh())
               })()
             }}
-            onPickDirectory={() => {
+            onPickDirectory={(field) => {
               void (async () => {
                 const directory = await window.plexfixer.dialog.pickDirectory()
-                if (directory) await updateSettings({ outputDirectory: directory })
+                if (directory) await updateSettings({ [field]: directory })
               })()
             }}
             onPickBinary={(name) => {

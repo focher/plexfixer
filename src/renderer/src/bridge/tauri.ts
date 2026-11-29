@@ -219,6 +219,7 @@ async function ensureRunner(): Promise<RepairRunner> {
   setFact('files at once', String(ready.settings.concurrency))
   setFact('host', `${ready.host.kind} — ${ready.host.label}`)
   setFact('output', ready.settings.outputPlacement)
+  if (ready.settings.scratchDirectory.trim()) setFact('temp folder', ready.settings.scratchDirectory)
   setFact('ffmpeg', binaries.ffmpegPath)
   return runner
 }

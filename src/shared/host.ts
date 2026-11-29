@@ -139,6 +139,19 @@ export interface RepairHost extends ProbeHost {
    * file is exactly what this exists to avoid.
    */
   cloneFile: (from: string, to: string) => Promise<boolean>
+  /**
+   * A real byte-for-byte copy, for a move that cannot be a rename.
+   *
+   * `rename` is the move everything else uses, and it only works within one
+   * filesystem. Writing a repair into a scratch folder on a fast local disk
+   * deliberately puts the finished file on the wrong volume, so getting it
+   * back to the library is a copy; this is that copy, and the only place one
+   * is ever made on purpose.
+   *
+   * Throws on failure, having written nothing the caller should keep: a
+   * partial destination is the caller's to remove.
+   */
+  copyFile: (from: string, to: string) => Promise<void>
   remove: (path: string) => Promise<void>
   /** Remove a directory only if it is empty; a folder with anything left stays. */
   removeEmptyDirectory: (path: string) => Promise<void>

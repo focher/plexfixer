@@ -39,11 +39,15 @@ import { decodeSubtitleBytes, formatSrt, parseCues, type Cue } from '../subtitle
 import { analyseSync, applySync } from '../subtitles/sync.js'
 import {
   PromoteError,
+  SCRATCH_REFUSAL,
+  chooseScratch,
   cloneToBackup,
   discardTemporary,
   promoteOutput,
   redirectOutput,
   resolveOutput,
+  scratchPathFor,
+  stageForPromotion,
   temporaryPathFor,
   uniquePath
 } from './output.js'
@@ -54,6 +58,7 @@ import { matroskaPatchesFor, readMatroskaTracks } from './mkv-patch.js'
 import { explainProblem } from './naming.js'
 import { tagsOf } from './metadata.js'
 import { blockingFindings } from './blocked.js'
+import { isStaleTemporary } from '../temporary.js'
 import type { BackupRecord } from '../backups.js'
 import { languageForContainer, sameLanguage } from '../languages.js'
 import { applyPatches, packLanguage, readMp4Tracks, revertPatches, type BytePatch } from './mp4-patch.js'
@@ -99,6 +104,24 @@ export class RepairRunner {
   private readonly queue: TaskQueue
   private readonly jobs = new Map<string, Job>()
   private readonly batches = new Set<{ cancelled: boolean }>()
+  /**
+   * The working files each running job owns, beyond the one beside its
+   * destination that can be worked out from the job itself.
+   *
+   * A scratch folder puts them somewhere a scan would never think to look,
+   * and somewhere another job's sweep could otherwise take them: the quiet
+   * period protects a file that is being written, but not one that has been
+   * written and is now being read or copied, which on a slow link is longer
+   * than the quiet period with the file untouched throughout.
+   */
+  private readonly writingTo = new Map<string, Set<string>>()
+
+  /** Say that a job owns a working file, so nothing else sweeps it away. */
+  private claim(id: string, path: string): void {
+    const owned = this.writingTo.get(id) ?? new Set<string>()
+    owned.add(path)
+    this.writingTo.set(id, owned)
+  }
 
   constructor(
     private binaries: RunnerBinaries,
@@ -113,13 +136,55 @@ export class RepairRunner {
   /**
    * The temporary files of repairs that are queued or running, which a scan
    * must not mistake for leftovers.
+   *
+   * A queued job has not chosen yet, so its path beside the destination is
+   * the answer; a running one may have been sent to a scratch folder instead,
+   * and says so. Both are listed — naming a file that is not there costs
+   * nothing, and missing one that is would have a scan delete a repair that
+   * is still being written.
    */
   activeTemporaryPaths(): Set<string> {
     const paths = new Set<string>()
     for (const job of this.jobs.values()) {
-      if (job.state === 'queued' || job.state === 'running') paths.add(temporaryPathFor(job.outputPath, this.host))
+      if (job.state !== 'queued' && job.state !== 'running') continue
+      paths.add(temporaryPathFor(job.outputPath, this.host))
+      for (const owned of this.writingTo.get(job.id) ?? []) paths.add(owned)
     }
     return paths
+  }
+
+  /**
+   * Sweep a scratch folder of files that no repair owns any more.
+   *
+   * The library's own leftovers turn up in a scan, because they sit among the
+   * films. A scratch folder is somewhere else entirely and nothing would ever
+   * look in it — so a crash during a repair would leave a full-size file
+   * there for good, and a few of those fill the fast disk the folder was
+   * chosen for. This runs before a repair uses the folder, which is the one
+   * moment the folder is certainly worth the look.
+   */
+  private async sweepScratch(id: string, directory: string): Promise<void> {
+    try {
+      const active = this.activeTemporaryPaths()
+      const now = Date.now()
+      const entries = await this.host.list(directory)
+      for (const entry of entries) {
+        if (entry.isDirectory) continue
+        const path = this.host.paths.join(directory, entry.name)
+        const stat = await this.host.stat(path).catch(() => undefined)
+        if (!isStaleTemporary(path, stat?.modifiedMs, now, active)) continue
+        await this.host.remove(path).catch(() => undefined)
+        this.log(
+          id,
+          'info',
+          `Removed a leftover file from the scratch folder: ${entry.name}`,
+          'A repair that never finished wrote it. Nothing has touched it since, and no repair running ' +
+            'now owns it, so it was taking up room for nothing.'
+        )
+      }
+    } catch {
+      /* housekeeping; a folder that cannot be listed is not a failed repair */
+    }
   }
 
   /** Told about every backup a repair makes, so it can be expired later. */
@@ -1136,12 +1201,20 @@ export class RepairRunner {
     )
     if (signal.aborted) return
 
+    // Where this repair writes. Beside the destination unless a scratch
+    // folder was set and is worth using, in which case the finished file is
+    // copied back afterwards — see `stageForPromotion`. Decided here because
+    // the Dolby Vision conversion below writes a working file too, and it is
+    // the size of the film's video track.
+    const scratch = await chooseScratch(outputPath, settings, this.host)
+    if (scratch.directory) await this.sweepScratch(id, scratch.directory)
+
     // Likewise an input: the converted Dolby Vision stream is a file on disk
     // by the time ffmpeg is asked to mux anything.
     const convertedVideo = await timed(
       'job',
       'converting Dolby Vision if needed',
-      () => this.convertDolbyVision7(id, result, signal),
+      () => this.convertDolbyVision7(id, result, signal, scratch.directory),
       id
     )
     if (signal.aborted) {
@@ -1157,7 +1230,13 @@ export class RepairRunner {
       retimedSubtitles,
       convertedVideo
     })
-    const temporaryPath = temporaryPathFor(outputPath, this.host)
+    // Reassigned by the staging step: from then on this is the file beside
+    // the destination, and it is what a failure has to clean up.
+    let temporaryPath = scratch.directory
+      ? scratchPathFor(outputPath, scratch.directory, this.host)
+      : temporaryPathFor(outputPath, this.host)
+    const writtenPath = temporaryPath
+    this.claim(id, writtenPath)
     const finalArgs = redirectOutput(args, outputPath, temporaryPath)
 
     const ffmpegCommand = [this.binaries.ffmpegPath, ...finalArgs]
@@ -1189,8 +1268,22 @@ export class RepairRunner {
         encoderLabel ? `Running ffmpeg (${encoderLabel})` : 'Running ffmpeg (stream copy)',
         quoteCommand(ffmpegCommand)
       )
-      this.log(id, 'info', 'Writing to a temporary file first', temporaryPath)
+      this.log(id, 'info', 'Writing to a temporary file first', writtenPath)
     }
+
+    if (scratch.directory) {
+      this.log(
+        id,
+        'info',
+        `Writing into the scratch folder first: ${scratch.directory}`,
+        'ffmpeg writes thousands of small blocks, which is the slowest way to use a network share. Writing ' +
+          'here instead puts the finished file on a fast disk, and the share then takes one sequential copy ' +
+          'of a file that is already whole.\n\nThe original is not touched until that copy is verified.'
+      )
+    } else if (settings.scratchDirectory.trim().length > 0 && scratch.refusal && scratch.refusal !== 'off') {
+      this.log(id, 'info', 'The scratch folder was not used for this repair', SCRATCH_REFUSAL[scratch.refusal])
+    }
+
     if (!qtCommand) announceFfmpeg()
 
     this.addPhase(id, 'in-place-check', checkMs, { note: 'no in-place edit was possible, so the file is rewritten' })
@@ -1242,6 +1335,42 @@ export class RepairRunner {
       this.log(id, 'info', 'Re-probed the output', describeStreams(probed))
       const problem = outputProblem(result.file, probed)
       if (problem) throw new Error(problem)
+
+      // Bring it back from the scratch folder, if that is where it was
+      // written. Nothing the original depends on has happened yet: it is
+      // still where it was, and a copy that fails takes only its own
+      // half-written destination with it.
+      if (scratch.directory) {
+        this.setStage(id, 'staging')
+        const total = probed.sizeBytes
+        const stageStarted = performance.now()
+        const staging = this.jobs.get(id)
+        if (staging) this.update({ ...staging, progress: { ...staging.progress, fraction: 0 } })
+        this.log(
+          id,
+          'info',
+          'Copying the finished file out of the scratch folder',
+          `from       ${temporaryPath}\nbeside     ${outputPath}`
+        )
+        temporaryPath = await stageForPromotion(writtenPath, outputPath, this.host, (copied) => {
+          const job = this.jobs.get(id)
+          if (!job || job.stage !== 'staging' || !total) return
+          this.update({ ...job, progress: { ...job.progress, fraction: Math.min(1, copied / total) } })
+        })
+        this.claim(id, temporaryPath)
+        const stageMs = performance.now() - stageStarted
+        this.addPhase(id, 'stage', stageMs, {
+          bytes: total,
+          note: 'copied out of the scratch folder onto the destination volume'
+        })
+        const rate = stageMs > 0 && total ? Math.round(total / 1024 / 1024 / (stageMs / 1000)) : undefined
+        this.log(
+          id,
+          'info',
+          rate ? `Copied it back at about ${rate} MB/s` : 'Copied it back',
+          'The original has not been touched. What follows is a rename on one volume.'
+        )
+      }
 
       this.setStage(id, 'promoting')
       const promoteStarted = performance.now()
@@ -1360,10 +1489,20 @@ export class RepairRunner {
               }
             : promotedTo
               ? { at: Date.now(), level: 'info', text: 'The repaired file is already in place', detail: promotedTo }
-              : { at: Date.now(), level: 'info', text: 'Discarded the temporary file; the original is untouched' }
+              : {
+                  at: Date.now(),
+                  level: 'info',
+                  text: 'Discarded the temporary file; the original is untouched',
+                  detail: temporaryPath
+                }
         ]
       })
     } finally {
+      // No longer being written, however it ended. `activeTemporaryPaths`
+      // already ignores a job that is not queued or running, so this changes
+      // nothing a sweep sees; it keeps the map from growing by one entry per
+      // repair for as long as the app is open.
+      this.writingTo.delete(id)
       // The converted Dolby Vision stream is the size of the film's video and
       // is of no use once the mux has read it. It goes whether the repair
       // worked, failed or was cancelled — a scratch file this large left
@@ -1727,7 +1866,9 @@ export class RepairRunner {
   private async convertDolbyVision7(
     jobId: string,
     result: AnalysisResult,
-    signal: AbortSignal
+    signal: AbortSignal,
+    /** The scratch folder, when one is being used for this repair. */
+    scratchDirectory?: string
   ): Promise<{ streamIndex: number; path: string; frameRate?: number } | undefined> {
     const spec = result.plan.dolbyVision7To81
     if (!spec || signal.aborted) return undefined
@@ -1755,20 +1896,28 @@ export class RepairRunner {
     const started = performance.now()
 
     const paths = this.host.paths
-    // Beside the file being written rather than beside the film: this is a
-    // working file, and the folder the film is in may be read-only.
+    // The scratch folder when there is one — this is exactly the kind of file
+    // it is for. Otherwise beside the film being read rather than beside the
+    // output, because this is a working file and the folder the output goes
+    // in may not exist yet.
+    //
+    // The digits come first so the name is one a sweep recognises. This file
+    // is the size of a film's video track, and ffmpeg goes on reading it long
+    // after the last byte is written — long enough, over a slow link, for
+    // another job's sweep to think it abandoned, which is why it is claimed.
     const converted = paths.join(
-      paths.dirname(result.file.path),
-      `.plexfixer-dovi-${Date.now()}.hevc`
+      scratchDirectory ?? paths.dirname(result.file.path),
+      `.plexfixer-${Date.now()}-dovi.hevc`
     )
+    this.claim(jobId, converted)
 
     this.log(
       jobId,
       'info',
       'Converting the Dolby Vision stream to profile 8.1',
       'The enhancement layer is discarded and the metadata rewritten. The picture is copied through, not ' +
-        're-encoded.\n\nThis needs scratch space about the size of the film\u2019s video track, beside the ' +
-        'file, for as long as the repair runs.'
+        're-encoded.\n\nThis needs room for about the size of the film\u2019s video track, for as long as the ' +
+        `repair runs, in ${scratchDirectory ?? paths.dirname(result.file.path)}.`
     )
 
     const stages = [

@@ -734,6 +734,33 @@ pub async fn host_rename(from: String, to: String) -> Result<(), String> {
         .map_err(|e| format!("could not move {from} to {to}: {e}"))
 }
 
+/// A real copy, for the one move that cannot be a rename.
+///
+/// A repair written into a scratch folder is deliberately on the wrong
+/// volume, so bringing it back to the library costs every byte. The flush at
+/// the end is the point of doing this here rather than shelling out to `cp`:
+/// the caller moves the original aside straight afterwards, and a copy still
+/// sitting in the page cache is not yet a file that survives a power cut.
+///
+/// A failed copy leaves the partial destination behind for the caller to
+/// remove — which it does, before it touches the original.
+#[tauri::command]
+pub async fn host_copy_file(from: String, to: String) -> Result<(), String> {
+    tokio::fs::copy(&from, &to)
+        .await
+        .map_err(|e| format!("could not copy {from} to {to}: {e}"))?;
+
+    let file = tokio::fs::OpenOptions::new()
+        .write(true)
+        .open(&to)
+        .await
+        .map_err(|e| format!("could not reopen {to} to flush it: {e}"))?;
+    file.sync_all()
+        .await
+        .map_err(|e| format!("could not flush {to}: {e}"))?;
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn host_remove(path: String) -> Result<(), String> {
     tokio::fs::remove_file(&path)

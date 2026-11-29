@@ -407,6 +407,7 @@ function describePerformanceSettings(settings: AppSettings): string[] {
     `output placement  ${settings.outputPlacement}${
       settings.outputPlacement === 'output-dir' ? ` -> ${settings.outputDirectory || '(not set)'}` : ''
     }`,
+    `temp folder       ${settings.scratchDirectory || '(off — written straight to the destination)'}`,
     `keep backups      ${settings.keepBackups}`,
     `target container  ${settings.targetContainer} (remux MKV to MP4: ${settings.remuxMkvToMp4})`,
     `resync subs       ${settings.resyncSubtitlesOnRepair}`,

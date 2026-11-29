@@ -281,6 +281,7 @@ pub fn run() {
             host::host_remove_empty_directory,
             host::host_exists,
             host::host_clone_file,
+            host::host_copy_file,
             host::host_volume,
             host::known_hosts_read,
             host::known_hosts_append,

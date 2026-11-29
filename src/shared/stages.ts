@@ -17,6 +17,7 @@ export const STAGE_ORDER: JobStage[] = [
   'copying',
   'finalising',
   'verifying',
+  'staging',
   'promoting',
   'subtitles',
   'dolby-vision',
@@ -30,6 +31,7 @@ export const STAGE_LABEL: Record<JobStage, string> = {
   copying: 'Copying',
   finalising: 'Index',
   verifying: 'Verifying',
+  staging: 'Copying back',
   promoting: 'Moving',
   subtitles: 'Subtitles',
   'dolby-vision': 'Dolby Vision',
@@ -44,6 +46,7 @@ export const STAGE_DETAIL: Record<JobStage, string> = {
   copying: 'Copying the file — with ffmpeg, or qt-faststart when only the index moves',
   finalising: 'Moving the MP4 index to the front — a second pass over the whole file',
   verifying: 'Re-probing the output to confirm it has the streams it should',
+  staging: 'Copying the finished file out of the scratch folder, beside where it is going',
   promoting: 'Backing up the original and moving the repaired file into place',
   subtitles: 'Checking subtitle timing',
   'dolby-vision': 'Rewriting the Dolby Vision stream as single-layer profile 8.1',
@@ -82,6 +85,7 @@ export function stepsFor(job: Job): StageStep[] {
   if (position >= stageIndex('finalising') && job.metrics?.phases.some((phase) => phase.phase === 'finalise')) {
     stages.add('finalising')
   }
+  if (job.metrics?.phases.some((phase) => phase.phase === 'stage')) stages.add('staging')
   if (job.metrics?.phases.some((phase) => phase.phase === 'subtitles')) stages.add('subtitles')
   if (job.metrics?.phases.some((phase) => phase.phase === 'dolby-vision')) stages.add('dolby-vision')
 
@@ -117,7 +121,7 @@ export function stalledSeconds(job: Job, now: number, threshold = 20_000): numbe
 export function describeProgress(job: Job): string {
   if (job.state !== 'running') return STAGE_LABEL[job.stage ?? 'waiting']
   const stage = job.stage ?? 'copying'
-  if (stage === 'copying' && job.progress.fraction > 0) {
+  if ((stage === 'copying' || stage === 'staging') && job.progress.fraction > 0) {
     return `${STAGE_LABEL[stage]} ${Math.round(job.progress.fraction * 100)}%`
   }
   return STAGE_LABEL[stage]

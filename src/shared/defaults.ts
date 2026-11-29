@@ -38,6 +38,10 @@ export const DEFAULT_SETTINGS: AppSettings = {
   // the original is moved into `.plexfixer-backups/` beside it, not deleted.
   outputPlacement: 'in-place',
   outputDirectory: '',
+  // Off: a repair writes straight to its destination, and the last step is a
+  // rename rather than a copy. Worth setting only when the destination is
+  // slow enough that writing there twice beats writing there once badly.
+  scratchDirectory: '',
   keepBackups: true,
   // A week to notice a repair that went wrong, then the space comes back.
   backupRetentionDays: 7,

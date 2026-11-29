@@ -8,6 +8,13 @@ const path = '/Movies/Cairo Time (2010)/.plexfixer-6734-Cairo Time (2010).m4v'
 describe('repair temporary files', () => {
   it('recognises the name a repair gives, and nothing a person would', () => {
     expect(isTemporaryName(path)).toBe(true)
+    // The tag a webview build writes: twelve hex characters, not a process
+    // id. This went unrecognised for several releases, which meant a crashed
+    // repair left a full-size file that nothing swept and the next scan read
+    // as a library film.
+    expect(isTemporaryName('/Movies/.plexfixer-4f2a91c3b0de-Cairo Time (2010).m4v')).toBe(true)
+    // And one from the scratch folder, which carries a job tag as well.
+    expect(isTemporaryName('/scratch/.plexfixer-4f2a91c3b0de-1x9k2m0-Cairo Time (2010).m4v')).toBe(true)
     expect(isTemporaryName('/Movies/.plexfixer-backups/Cairo Time (2010).m4v')).toBe(false)
     expect(isTemporaryName('/Movies/plexfixer-6734-Movie.m4v')).toBe(false)
     expect(isTemporaryName('/Movies/.plexfixer-notes.m4v')).toBe(false)

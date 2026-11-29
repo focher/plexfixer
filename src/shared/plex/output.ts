@@ -2,7 +2,7 @@
  * Working out where a repaired file should be written.
  */
 
-import type { AppSettings } from '../types.js'
+import type { AppSettings, VolumeInfo } from '../types.js'
 import type { RepairHost } from '../host.js'
 import { newId } from '../ids.js'
 import { nameFor, templateFor, type NamingProblem } from './naming.js'
@@ -161,6 +161,209 @@ export function temporaryPathFor(outputPath: string, host: RepairHost): string {
   const dir = host.paths.dirname(outputPath)
   const base = host.paths.basename(outputPath)
   return host.paths.join(dir, `.plexfixer-${temporaryTag()}-${base}`)
+}
+
+/**
+ * Where a repair writes, when a scratch folder is set.
+ *
+ * One folder holds the scratch files of every job, so the name beside the
+ * destination is not enough: two series with the same `S01E01.mkv` in
+ * different folders would land on each other. The output path's hash
+ * distinguishes them, and — being a hash rather than a counter — gives the
+ * same job the same name every time, so a repair retried after a crash
+ * reuses the name rather than leaving the first attempt behind.
+ */
+export function scratchPathFor(outputPath: string, scratchDirectory: string, host: RepairHost): string {
+  const base = host.paths.basename(outputPath)
+  return host.paths.join(scratchDirectory, `.plexfixer-${temporaryTag()}-${shortHash(outputPath)}-${base}`)
+}
+
+/** FNV-1a, for telling two output paths apart in one folder. Not a checksum. */
+function shortHash(value: string): string {
+  let hash = 0x811c9dc5
+  for (let index = 0; index < value.length; index++) {
+    hash ^= value.charCodeAt(index)
+    hash = Math.imul(hash, 0x01000193) >>> 0
+  }
+  return hash.toString(36).padStart(7, '0')
+}
+
+/** Why a scratch folder was not used for this repair. */
+export type ScratchRefusal =
+  /** No scratch folder is set, which is the default. */
+  | 'off'
+  /** The work runs on the machine that holds the files already. */
+  | 'remote'
+  /** The setting is not an absolute path, so it names nothing certain. */
+  | 'not-absolute'
+  /** The folder could not be made, or could not be written to. */
+  | 'unusable'
+  /** It is on the same volume as the destination, so it would only add a copy. */
+  | 'same-volume'
+
+export const SCRATCH_REFUSAL: Record<ScratchRefusal, string> = {
+  off: 'No scratch folder is set, so the file is written where it is going.',
+  remote:
+    'The repair runs on the machine that holds the file, so there is no slow link to write across and a scratch folder would only add a copy.',
+  'not-absolute': 'The scratch folder is not an absolute path, so it was ignored.',
+  unusable: 'The scratch folder could not be used, so the file is written where it is going.',
+  'same-volume':
+    'The scratch folder is on the same volume as the destination, so writing there would cost a copy and save nothing.'
+}
+
+export interface ScratchChoice {
+  /** The folder to write into, when one is to be used. */
+  directory?: string
+  /** Why not, when it is not. */
+  refusal?: ScratchRefusal
+}
+
+/**
+ * Whether this repair should be written through the scratch folder.
+ *
+ * Decided before ffmpeg starts, because ffmpeg's output path is the answer.
+ * Every refusal is a reason to write straight to the destination — the way
+ * the app has always worked — so none of them is a failure.
+ */
+export async function chooseScratch(
+  outputPath: string,
+  settings: AppSettings,
+  host: RepairHost
+): Promise<ScratchChoice> {
+  const directory = settings.scratchDirectory.trim()
+  if (directory.length === 0) return { refusal: 'off' }
+  if (host.kind !== 'local') return { refusal: 'remote' }
+  if (!host.paths.isAbsolute(directory)) return { refusal: 'not-absolute' }
+
+  try {
+    await host.mkdirp(directory)
+  } catch {
+    return { refusal: 'unusable' }
+  }
+
+  // Only when both answers are known. A device id is unavailable on Windows,
+  // and refusing a folder the user set deliberately on the strength of "we
+  // could not tell" would make the setting do nothing on a whole platform.
+  try {
+    const [scratch, destination] = await Promise.all([
+      volumeOfDirectory(directory, host),
+      volumeOfDirectory(await nearestExisting(host.paths.dirname(outputPath), host), host)
+    ])
+    if (scratch.device != null && destination.device != null && scratch.device === destination.device) {
+      return { refusal: 'same-volume' }
+    }
+  } catch {
+    /* a volume that cannot be read is not a reason to refuse */
+  }
+
+  return { directory }
+}
+
+/**
+ * Which volume a *folder* is on.
+ *
+ * Every host's `volume` answers about the folder a file is in, because that
+ * is what every caller but this one wants. Naming a file inside the folder is
+ * how the same question gets asked about the folder itself.
+ */
+function volumeOfDirectory(directory: string, host: RepairHost): Promise<VolumeInfo> {
+  return host.volume(host.paths.join(directory, 'x'))
+}
+
+/**
+ * The nearest folder at or above this one that exists.
+ *
+ * An output directory that mirrors the library has a folder per film, and the
+ * first repair into one is asked about a folder that will not exist until the
+ * promotion makes it. Its parent is on the same volume, and answers the only
+ * question being asked.
+ */
+async function nearestExisting(directory: string, host: RepairHost): Promise<string> {
+  let at = directory
+  for (let depth = 0; depth < 64; depth++) {
+    if (await host.exists(at)) return at
+    const up = host.paths.dirname(at)
+    if (up === at) return at
+    at = up
+  }
+  return at
+}
+
+/**
+ * Bring a finished file from the scratch folder to the destination's volume,
+ * so that putting it in place is a rename.
+ *
+ * This is the copy the scratch folder trades for: ffmpeg's many small writes
+ * across a share become one sequential copy of a file that is already whole.
+ * Nothing the original depends on happens here — it is still where it was,
+ * untouched, and a copy that fails takes only its own half-written
+ * destination with it.
+ *
+ * Returns the path to promote, which is the path it was given when no scratch
+ * folder was used.
+ */
+export async function stageForPromotion(
+  writtenPath: string,
+  outputPath: string,
+  host: RepairHost,
+  onProgress?: (copiedBytes: number) => void
+): Promise<string> {
+  const beside = temporaryPathFor(outputPath, host)
+  if (writtenPath === beside) return writtenPath
+
+  const written = await host.stat(writtenPath)
+  if (!written) throw new Error(`The repaired file is not at ${writtenPath}`)
+
+  await host.mkdirp(host.paths.dirname(beside))
+
+  // A copy of a film across a slow link is minutes with nothing to show for
+  // it, and a bar that does not move is indistinguishable from a repair that
+  // has died. The destination's own size is the only honest measure of how
+  // far it has got, so it is read once a second — and the wait is a race
+  // against stopping, not a sleep, so finishing early costs nothing.
+  let stop = (): void => undefined
+  const stopped = new Promise<'stop'>((resolve) => {
+    stop = () => resolve('stop')
+  })
+  const watch = onProgress
+    ? (async (): Promise<void> => {
+        for (;;) {
+          const tick = new Promise<'tick'>((resolve) => setTimeout(() => resolve('tick'), 1000))
+          if ((await Promise.race([stopped, tick])) === 'stop') return
+          const growing = await host.stat(beside).catch(() => undefined)
+          if (growing) onProgress(growing.sizeBytes)
+        }
+      })()
+    : undefined
+
+  try {
+    await host.copyFile(writtenPath, beside)
+  } catch (error) {
+    stop()
+    await watch
+    await discardTemporary(beside, host)
+    throw error
+  } finally {
+    stop()
+    await watch
+  }
+
+  // The one thing a copy can get wrong without saying so. A short file here
+  // would be promoted over the original, and the original is about to be
+  // moved aside: checking costs one stat and is the last chance to refuse.
+  const copied = await host.stat(beside)
+  if (!copied || copied.sizeBytes !== written.sizeBytes) {
+    await discardTemporary(beside, host)
+    throw new Error(
+      `The copy out of the scratch folder came up short: ${copied?.sizeBytes ?? 0} bytes of ${written.sizeBytes}. ` +
+        'The original was not touched.'
+    )
+  }
+
+  // Only once the copy is known good. A scratch file left behind is swept
+  // later; one deleted early is a repair thrown away.
+  await discardTemporary(writtenPath, host)
+  return beside
 }
 
 /** Append " (2)", " (3)" … until the path is free. */

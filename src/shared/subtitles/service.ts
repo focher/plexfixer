@@ -21,7 +21,14 @@ import type { RepairHost } from '../host.js'
 import { normalizeLanguage, UNDEFINED_LANGUAGE } from '../languages.js'
 import { buildSubtitleMuxCommand } from '../plex/command.js'
 import { runFfmpeg } from '../plex/ffmpeg-run.js'
-import { discardTemporary, promoteOutput, temporaryPathFor } from '../plex/output.js'
+import {
+  chooseScratch,
+  discardTemporary,
+  promoteOutput,
+  scratchPathFor,
+  stageForPromotion,
+  temporaryPathFor
+} from '../plex/output.js'
 import { listenForSpeech } from './audio.js'
 import {
   ASR_SERVICES,
@@ -632,7 +639,12 @@ export async function writeSubtitleTracks(
   const working = usable.map((_, position) =>
     paths.join(paths.dirname(mediaPath), `.plexfixer-${stem}-${stamp}-${position}.srt`)
   )
-  const temporary = temporaryPathFor(mediaPath, host)
+  // Muxing subtitles in rewrites the whole film, exactly as a repair does, so
+  // it is written through the scratch folder on the same terms.
+  const scratch = await chooseScratch(mediaPath, shop.settings, host)
+  let temporary = scratch.directory
+    ? scratchPathFor(mediaPath, scratch.directory, host)
+    : temporaryPathFor(mediaPath, host)
 
   try {
     report({ step: 'Writing the lines out' })
@@ -672,6 +684,11 @@ export async function writeSubtitleTracks(
     if (!written || written.sizeBytes === 0) {
       await discardTemporary(temporary, host).catch(() => undefined)
       return { problem: 'ffmpeg finished but wrote nothing, so the film was left alone.' }
+    }
+
+    if (scratch.directory) {
+      report({ step: 'Copying it back beside the film' })
+      temporary = await stageForPromotion(temporary, mediaPath, host)
     }
 
     report({ step: 'Putting it in place' })

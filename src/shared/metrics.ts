@@ -15,6 +15,7 @@ export const PHASE_LABEL: Record<JobPhase, string> = {
   'qt-faststart': 'Moved the index with qt-faststart',
   finalise: 'Moved the index to the front',
   verify: 'Re-probed the output',
+  stage: 'Copied out of the scratch folder',
   promote: 'Moved into place',
   subtitles: 'Checked subtitle timing',
   'dolby-vision': 'Converted the Dolby Vision stream',
@@ -127,13 +128,29 @@ export function diagnoseMetrics(metrics: JobMetrics | undefined): string[] {
     )
   }
 
+  // The copy back out of the scratch folder. It is the price the scratch
+  // folder is there to pay, so it is reported as a measurement rather than as
+  // something to go and fix.
+  const staged = phase(metrics, 'stage')
+  if (staged && staged.bytes && staged.ms > 0) {
+    const rate = Math.round(staged.bytes / 1024 / 1024 / (staged.ms / 1000))
+    notes.push(
+      `Copying the finished file out of the scratch folder took ${formatMs(staged.ms)}, about ${rate} MB/s. ` +
+        'That copy is what the scratch folder trades for: one sequential write of a whole file instead of a ' +
+        "mux's worth of small ones. It is worth it only while this is faster than ffmpeg writing there directly."
+    )
+  }
+
   if (promote && promote.ms > 2000) {
     notes.push(
-      metrics.sameVolume === false
-        ? `Moving the finished file into place took ${formatMs(promote.ms)} because it crossed volumes, which ` +
-          'means every byte was copied again. Writing output to the same volume as the source avoids it.'
-        : `Moving the finished file into place took ${formatMs(promote.ms)}, which is unusual for a rename on ` +
-          'one volume — the backup of the original is the other move in this stage.'
+      staged
+        ? `Moving the finished file into place took ${formatMs(promote.ms)}. The copy is already done by this ` +
+          'point, so this is the backup of the original and a rename.'
+        : metrics.sameVolume === false
+          ? `Moving the finished file into place took ${formatMs(promote.ms)} because it crossed volumes, which ` +
+            'means every byte was copied again. Writing output to the same volume as the source avoids it.'
+          : `Moving the finished file into place took ${formatMs(promote.ms)}, which is unusual for a rename on ` +
+            'one volume — the backup of the original is the other move in this stage.'
     )
   }
 

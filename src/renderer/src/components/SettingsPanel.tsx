@@ -127,7 +127,8 @@ export interface SettingsPanelProps {
   onAddFolderOverride: () => void
   onChange: (patch: Partial<AppSettings>) => void
   onReset: () => void
-  onPickDirectory: () => void
+  /** Pick a folder for one of the two folder settings in Output. */
+  onPickDirectory: (field: 'outputDirectory' | 'scratchDirectory') => void
   onPickBinary: (name: 'ffmpeg' | 'ffprobe' | 'whisper' | 'whisper-model') => void
   onRefreshEnvironment: () => void
   /** Find every backup under the library, confirm, and remove them. */
@@ -1467,6 +1468,57 @@ function FilenameTemplateField({
   )
 }
 
+/**
+ * The scratch folder: write here first, then copy the finished file across.
+ *
+ * It is the one Output setting that is a performance choice rather than a
+ * filing one, and it is only ever worth making when the destination is slow.
+ * So the field says what the app will actually do with it, step by step —
+ * the order matters, and it is the order that makes it safe.
+ */
+function ScratchFolderField({
+  settings,
+  set,
+  onPick
+}: {
+  settings: AppSettings
+  set: (patch: Partial<AppSettings>) => void
+  onPick: () => void
+}): React.JSX.Element {
+  const chosen = settings.scratchDirectory.trim()
+  return (
+    <>
+      <Field
+        label="Write through a temp folder"
+        hint="For a library on a network share. Point this at a fast local disk and the share sees one sequential copy instead of a whole mux."
+      >
+        <div className="control inline">
+          <input
+            type="text"
+            value={settings.scratchDirectory}
+            readOnly
+            placeholder="Off — written straight to the destination"
+          />
+          <button onClick={onPick}>Choose…</button>
+          {chosen.length > 0 ? <button onClick={() => set({ scratchDirectory: '' })}>Turn off</button> : null}
+        </div>
+      </Field>
+
+      {chosen.length > 0 ? (
+        <p className="section-hint">
+          Each repair is written there, then copied back beside where it is going and checked. Only then is the
+          original moved aside, so a copy that fails costs nothing but the copy. The backup is kept or removed
+          exactly as the settings below say. The folder is ignored for a repair whose destination turns out to be
+          on the same disk, where the copy would save nothing.
+          {settings.remoteEnabled
+            ? ' It is also ignored while a remote host is in use: the work already runs where the files are.'
+            : ''}
+        </p>
+      ) : null}
+    </>
+  )
+}
+
 function OutputSection(props: SettingsPanelProps): React.JSX.Element {
   const { settings } = props
   const set = props.onChange
@@ -1501,10 +1553,12 @@ function OutputSection(props: SettingsPanelProps): React.JSX.Element {
         <Field label="Output folder" hint="The source folder structure is mirrored inside it.">
           <div className="control inline">
             <input type="text" value={settings.outputDirectory} readOnly placeholder="Not set" />
-            <button onClick={props.onPickDirectory}>Choose…</button>
+            <button onClick={() => props.onPickDirectory('outputDirectory')}>Choose…</button>
           </div>
         </Field>
       ) : null}
+
+      <ScratchFolderField settings={settings} set={set} onPick={() => props.onPickDirectory('scratchDirectory')} />
 
       <Field
         label="MP4 extension"

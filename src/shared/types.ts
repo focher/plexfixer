@@ -573,6 +573,20 @@ export interface AppSettings {
   /** Where repaired files are written. */
   outputPlacement: OutputPlacement
   outputDirectory: string
+  /**
+   * A folder to write a repair into before it is moved to its destination.
+   *
+   * Empty — the default — writes straight to the destination, which is the
+   * only arrangement where the final step is a rename and nothing is copied
+   * twice. Set it to somewhere on a fast local disk when the library is on a
+   * network share: ffmpeg's output then lands locally at local speed, and the
+   * share sees one sequential copy at the end instead of a whole mux.
+   *
+   * It is a path on the machine that runs the work, so it is ignored in
+   * remote mode — there the work already runs where the files are, and a
+   * scratch folder would only add a copy.
+   */
+  scratchDirectory: string
   /** Keep the original file alongside/aside when writing in place. */
   keepBackups: boolean
   /** Days a backup is kept before it is removed automatically; 0 keeps it until removed by hand. */
@@ -865,6 +879,8 @@ export type JobPhase =
   | 'finalise'
   /** Re-probing the output to confirm it is what was asked for. */
   | 'verify'
+  /** Copying the finished file out of the scratch folder to the destination's volume. */
+  | 'stage'
   /** Backing up the original and moving the output into place. */
   | 'promote'
   /** Measuring subtitle timing against the audio and correcting it. */
@@ -941,6 +957,8 @@ export type JobStage =
   | 'finalising'
   /** Re-probing the output to confirm it is what was asked for. */
   | 'verifying'
+  /** Copying the finished file from the scratch folder back beside its destination. */
+  | 'staging'
   /** Backing up the original and moving the output into place. */
   | 'promoting'
   /** Measuring subtitle timing against the audio and correcting it. */

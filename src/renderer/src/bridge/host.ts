@@ -154,6 +154,7 @@ export function tauriHost(platform: string): RepairHost {
     mkdirp: (path: string): Promise<void> => invoke('host_mkdirp', { path }),
     rename: (from: string, to: string): Promise<void> => invoke('host_rename', { from, to }),
     cloneFile: (from: string, to: string): Promise<boolean> => invoke('host_clone_file', { from, to }),
+    copyFile: (from: string, to: string): Promise<void> => invoke('host_copy_file', { from, to }),
     remove: (path: string): Promise<void> => invoke('host_remove', { path }),
     removeEmptyDirectory: (path: string): Promise<void> => invoke('host_remove_empty_directory', { path }),
     exists: (path: string): Promise<boolean> => invoke('host_exists', { path }),

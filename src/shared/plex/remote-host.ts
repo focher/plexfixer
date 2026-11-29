@@ -176,6 +176,14 @@ export function remoteHost(target: SshTarget, local: RepairHost): RepairHost {
       return false
     },
 
+    async copyFile(from, to) {
+      // A scratch folder is never used remotely — the work already runs where
+      // the files are — so this exists for completeness rather than for a
+      // path a repair takes. The timeout matches `rename`'s, which is the
+      // other operation that can be asked to move a whole film.
+      await run(shellCommand(['cp', '-f', '--', from, to]), { timeoutMs: 3_600_000 })
+    },
+
     async remove(path) {
       await run(shellCommand(['rm', '-f', '--', path]), { timeoutMs: 60_000 })
     },
