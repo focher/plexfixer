@@ -34,6 +34,40 @@ export interface ReleaseNote {
 /** Newest first. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '0.3.12',
+    headline: 'Repairs can be written to a fast local disk first, and copied to the library once.',
+    changes: [
+      {
+        title: 'Write through a temp folder',
+        body:
+          'Output now has a temp folder setting. Point it at a fast local disk and a repair is written there '
+          + 'rather than across the network: ffmpeg writes a mux as thousands of small blocks, which is the '
+          + 'slowest way to use a share, and the share then takes one sequential copy of a file that is '
+          + 'already whole. Nothing happens to the original until that copy is back beside it and checked '
+          + 'byte for byte \u2014 only then is the original moved aside and the repair renamed into its place, '
+          + 'so a copy that fails costs the copy and nothing else. Backups are kept or removed exactly as '
+          + 'before. The folder is ignored where it would not help: in remote mode, and for any repair whose '
+          + 'destination turns out to be on the same disk.'
+      },
+      {
+        title: 'Dolby Vision and subtitle muxes use it too',
+        body:
+          'Converting a Dolby Vision profile 7 stream writes a working file the size of the film\u2019s video '
+          + 'track, and putting subtitles into a film rewrites the whole film. Both went to the share; both '
+          + 'now go to the temp folder when one is set.'
+      },
+      {
+        title: 'Leftovers from a repair that crashed are recognised again',
+        body:
+          'A repair writes to a hidden working file and deletes it however it ends, so only a crash leaves one '
+          + 'behind. The pattern that recognises those names still expected a process id, which a webview does '
+          + 'not have \u2014 so for several releases the app did not know its own leftovers: a full-size copy of '
+          + 'a film was never swept, and the next scan read it as a film in the library. Fixed, and the temp '
+          + 'folder is swept before each repair that uses it.'
+      }
+    ]
+  },
+  {
     version: '0.3.11',
     headline:
       'The track that should play is written first, and one change to a file can be saved without rewriting it.',
