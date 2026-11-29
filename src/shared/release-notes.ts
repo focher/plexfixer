@@ -34,6 +34,43 @@ export interface ReleaseNote {
 /** Newest first. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '0.3.11',
+    headline:
+      'The track that should play is written first, and one change to a file can be saved without rewriting it.',
+    changes: [
+      {
+        title: 'The right track is written first, not just flagged',
+        body:
+          'Many Plex clients never read the default flag \u2014 they play whichever audio track comes first and ' +
+          'nothing else. So a file with every flag set correctly still opens on the commentary, or in the ' +
+          'wrong language, on half the devices in a house. The track that should play is now moved to the ' +
+          'front of the file as well as flagged, and the same for the subtitle that should come up. It only ' +
+          'asks for a move where the first track would really play as the wrong thing \u2014 another language, ' +
+          'a commentary, or image subtitles that a client would burn into the picture \u2014 because moving a ' +
+          'track means rewriting the file, and two English tracks play the same either way.'
+      },
+      {
+        title: 'Save one change without rewriting the film',
+        body:
+          'The metadata screen now offers Save this alone beside Save and repair, and costs both before you ' +
+          'choose. A language tag or a default flag is a fixed-width field, so saving it on its own writes a ' +
+          'few bytes where the file lies \u2014 no copy, however large the film \u2014 and the file is then read ' +
+          'again on its own. That order matters: a video track that says it is Japanese changes which audio ' +
+          'track should play, and therefore which should come first, so the scan after the edit is the one ' +
+          'that knows what it is looking at.'
+      },
+      {
+        title: 'Matroska headers can be edited in place too',
+        body:
+          'Writing a language tag or a default flag straight into the header used to be an MP4 privilege, ' +
+          'which left most of a disc-ripped library copying 60 GB to change three letters. MKV does it now ' +
+          'as well. Matroska leaves out a field that holds its default value, though, so a track that does ' +
+          'not say what language it is has nowhere to write one \u2014 that file is still copied, and the job ' +
+          'log says exactly why.'
+      }
+    ]
+  },
+  {
     version: '0.3.10',
     headline:
       'A repair says it is running while it is running, and a Dolby Vision conversion says how far it has got.',
