@@ -34,6 +34,37 @@ export interface ReleaseNote {
 /** Newest first. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '0.3.13',
+    headline: 'With a temp folder set, files are read several at a time and written back one at a time.',
+    changes: [
+      {
+        title: 'One copy reaches the library at a time',
+        body:
+          'Several repairs at once suit a share well while they are reading \u2014 that is what Files at once is '
+          + 'for. The copy at the end is the opposite: all write, all to the same place. Two of those at once '
+          + 'make a disk seek between two streams and a share split its upstream in half, and both land later '
+          + 'than they would have done in turn. So the copies now go one at a time.'
+      },
+      {
+        title: 'Waiting to write does not cost a reading slot',
+        body:
+          'A repair that is copying has nothing left to read, so it gives its place in the queue up for the '
+          + 'duration and another file starts being read behind it. Files at once now means what it says even '
+          + 'while a copy is running: set it to two and two files are read while a third is written. The queue '
+          + 'never runs more than one file ahead of the copies, so the temp folder holds at most one more film '
+          + 'than Files at once, however long the queue is.'
+      },
+      {
+        title: 'The wait is shown and measured',
+        body:
+          'A file waiting its turn says so in the queue, and the time it waited is recorded apart from the time '
+          + 'it spent copying \u2014 so a repair that waited twenty minutes is not read as a copy that took '
+          + 'twenty minutes. If the waits are adding up, the timing report says so and names the setting to '
+          + 'change.'
+      }
+    ]
+  },
+  {
     version: '0.3.12',
     headline: 'Repairs can be written to a fast local disk first, and copied to the library once.',
     changes: [
