@@ -32,6 +32,7 @@ import type {
   DolbyVision7Spec,
   Finding,
   FindingCode,
+  FirstTracks,
   MediaFile,
   PlanAction,
   PlanStrategy,
@@ -162,6 +163,19 @@ export interface ScanState {
   defaultAudioLanguage?: string
   /** The subtitle track chosen to be the default, if any should be. */
   defaultSubtitleIndex?: number
+
+  /**
+   * The language the video stream will carry once the repair is written.
+   *
+   * Either the tag it already has, or the one the language checks are about
+   * to give it. Set only when there is one: a file with nothing to go on has
+   * no answer here rather than a guess.
+   */
+  videoLanguage?: string
+  /** The audio track that should be written first, when it is not there already. */
+  firstAudioIndex?: number
+  /** The subtitle track that should be written first, when it is not there already. */
+  firstSubtitleIndex?: number
 }
 
 /**
@@ -193,6 +207,9 @@ export interface ScanSignals {
   defaultAudioIndex?: number
   defaultAudioLanguage?: string
   defaultSubtitleIndex?: number
+  videoLanguage?: string
+  firstAudioIndex?: number
+  firstSubtitleIndex?: number
 }
 
 /**
@@ -283,6 +300,7 @@ export interface RepairContext extends MediaContext {
 /** The pieces of a repair plan a module can contribute. */
 export interface PlanFragment {
   metadataTags?: Record<string, string>
+  firstTracks?: FirstTracks
   videoTranscode?: VideoTranscodeSpec
   addCompatibilityAudio?: CompatibilityAudioSpec
   replaceAudio?: AudioReplacementSpec[]
@@ -392,6 +410,9 @@ export function mergeSignals(state: ScanState, signals: ScanSignals | undefined)
   if (signals.defaultAudioIndex !== undefined) next.defaultAudioIndex = signals.defaultAudioIndex
   if (signals.defaultAudioLanguage !== undefined) next.defaultAudioLanguage = signals.defaultAudioLanguage
   if (signals.defaultSubtitleIndex !== undefined) next.defaultSubtitleIndex = signals.defaultSubtitleIndex
+  if (signals.videoLanguage !== undefined) next.videoLanguage = signals.videoLanguage
+  if (signals.firstAudioIndex !== undefined) next.firstAudioIndex = signals.firstAudioIndex
+  if (signals.firstSubtitleIndex !== undefined) next.firstSubtitleIndex = signals.firstSubtitleIndex
 
   if (signals.incompatibleAudio?.length) next.incompatibleAudio = [...state.incompatibleAudio, ...signals.incompatibleAudio]
   if (signals.dropStreams?.length) next.dropStreams = [...state.dropStreams, ...signals.dropStreams]

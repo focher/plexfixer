@@ -2,6 +2,11 @@
  * Deciding whether a repair is only metadata, and so can be written straight
  * into the file instead of rewriting it.
  *
+ * True of both containers this app writes, by different means: an MP4 keeps
+ * the language in `mdhd` and the default flag in `tkhd`, a Matroska keeps
+ * them in `Language` and `FlagDefault`, and in both they are fixed-width
+ * fields with nothing after them that moves.
+ *
  * This is deliberately strict. Getting it wrong means editing bytes of
  * someone's media in place, so anything not clearly expressible as a
  * fixed-width field edit goes down the ordinary remux path, which copies to a
@@ -11,7 +16,7 @@
 import type { AnalysisResult, TrackPlanChange } from '../types.js'
 
 export type InPlaceRefusal =
-  | 'not-mp4'
+  | 'not-editable'
   | 'container-change'
   | 'not-a-remux'
   | 'needs-reencode'
@@ -20,6 +25,7 @@ export type InPlaceRefusal =
   | 'resyncs-subtitles'
   | 'converts-a-subtitle'
   | 'moves-the-index'
+  | 'reorders-tracks'
   | 'changes-the-codec-tag'
   | 'changes-the-level'
   | 'changes-a-forced-flag'
@@ -35,7 +41,7 @@ export type InPlaceRefusal =
  * runner puts it in the job log.
  */
 export const REFUSAL_REASON: Record<InPlaceRefusal, string> = {
-  'not-mp4': 'the file is not an MP4 — only MP4 headers can be edited in place',
+  'not-editable': 'only MP4 and Matroska headers can be edited in place, and this file is neither',
   'container-change': 'the repair changes the container, which means writing a new file',
   'not-a-remux': 'the repair is not a stream copy',
   'needs-reencode': 'the video has to be re-encoded',
@@ -44,6 +50,8 @@ export const REFUSAL_REASON: Record<InPlaceRefusal, string> = {
   'resyncs-subtitles': 'a subtitle track is being retimed, which rewrites its cues',
   'converts-a-subtitle': 'a subtitle track is being rewritten in another format',
   'moves-the-index': 'the MP4 index is at the end of the file and has to be moved to the front, which rewrites every byte',
+  'reorders-tracks':
+    'a track is being moved to the front of the file, and the order the tracks sit in is not something a header edit can change',
   'changes-the-codec-tag': 'the video codec tag is changing, which is left to ffmpeg',
   'changes-a-forced-flag': 'a forced-subtitle flag is changing, which makes the header longer',
   'changes-a-track-name': 'a track is being renamed, and a name is not a fixed-width field — the file has to be rewritten',
@@ -68,8 +76,13 @@ export interface InPlaceVerdict {
 export function inPlaceVerdict(result: AnalysisResult): InPlaceVerdict {
   const { plan, file } = result
 
-  if (file.container !== 'mp4') return { refusal: 'not-mp4' }
-  if (plan.targetContainer !== 'mp4') return { refusal: 'container-change' }
+  // Both containers keep these fields at a fixed width, each in its own way:
+  // MP4 in `mdhd` and `tkhd`, Matroska in `Language` and `FlagDefault`.
+  const container = file.container === 'mp4' ? 'mp4' : file.container === 'matroska' ? 'mkv' : undefined
+  if (!container) return { refusal: 'not-editable' }
+  // Writing the header of a file that is about to become a different file is
+  // writing the wrong file.
+  if (plan.targetContainer !== container) return { refusal: 'container-change' }
   if (plan.strategy !== 'remux') return { refusal: plan.strategy === 'none' ? 'nothing-to-do' : 'not-a-remux' }
   if (plan.videoTranscode || plan.requiresTranscode) return { refusal: 'needs-reencode' }
   if (plan.addCompatibilityAudio) return { refusal: 'adds-audio' }
@@ -78,6 +91,10 @@ export function inPlaceVerdict(result: AnalysisResult): InPlaceVerdict {
   // Moving the index to the front is a rewrite of the whole file by
   // definition; only a file that already has it there can be edited in place.
   if (plan.faststart && file.faststart !== true) return { refusal: 'moves-the-index' }
+
+  // Which track comes first is part of the file's layout, not a field in its
+  // header: the only way to move one is to write the file again.
+  if (plan.firstTracks) return { refusal: 'reorders-tracks' }
 
   // A codec tag change also rewrites bits inside the codec configuration, so
   // it is left to ffmpeg.
@@ -99,7 +116,9 @@ export function inPlaceVerdict(result: AnalysisResult): InPlaceVerdict {
 
   const changes = plan.trackChanges.filter((change) => !change.drop)
   if (changes.length !== plan.trackChanges.length) return { refusal: 'drops-a-track' }
-  // ffmpeg stores `forced` by adding a box, which changes the file's length.
+  // ffmpeg stores `forced` in MP4 by adding a box, which changes the file's
+  // length; Matroska leaves the element out when it is false, so setting it
+  // means growing the header. Neither is an edit in place.
   if (changes.some((change) => change.setForced != null)) return { refusal: 'changes-a-forced-flag' }
   if (changes.some((change) => change.setTitle != null)) return { refusal: 'changes-a-track-name' }
   // Rewriting a subtitle's cues or its format replaces the track's payload,

@@ -19,7 +19,8 @@ import type {
   JobPhase,
   JobStage,
   MediaFile,
-  RepairMode
+  RepairMode,
+  TrackPlanChange
 } from '../types.js'
 import type { RepairHost } from '../host.js'
 import { FfmpegError, runFfmpeg } from './ffmpeg-run.js'
@@ -27,7 +28,7 @@ import { ProbeError, probeFile } from './probe.js'
 import { withQueuedOrder } from '../jobs.js'
 import { QtFaststartError, runQtFaststart } from './qt-faststart.js'
 import { indexMoveMismatch, isIndexMoveOnly } from './faststart.js'
-import { buildMp4TagsCommand, canWriteWithMp4Tags, isMp4Container } from './mp4-tags.js'
+import { buildMp4TagsCommand, canWriteWithMp4Tags, isMp4Container, isTagEditOnly } from './mp4-tags.js'
 import {
   buildRepairCommand,
   buildSubtitleReadCommand,
@@ -49,6 +50,7 @@ import {
 import { outputProblem } from './verify.js'
 import { TaskQueue } from './queue.js'
 import { REFUSAL_REASON, inPlaceVerdict } from './inplace.js'
+import { matroskaPatchesFor, readMatroskaTracks } from './mkv-patch.js'
 import { explainProblem } from './naming.js'
 import { tagsOf } from './metadata.js'
 import { blockingFindings } from './blocked.js'
@@ -660,6 +662,107 @@ export class RepairRunner {
   }
 
   /**
+   * The bytes to rewrite in an MP4 header, or `undefined` to copy the file.
+   *
+   * Language sits in `mdhd` as three five-bit letters packed into two bytes,
+   * and the default flag is the low bit of the `tkhd` flags. Both are the
+   * same size whatever they say, so nothing after them moves.
+   */
+  private async mp4Patches(
+    id: string,
+    result: AnalysisResult,
+    changes: readonly TrackPlanChange[]
+  ): Promise<BytePatch[] | undefined> {
+    const tracks = await readMp4Tracks(result.file.path, this.host)
+    if (!tracks) {
+      this.slowPath(id, 'the MP4 header could not be read well enough to edit it safely')
+      return undefined
+    }
+
+    const patches: BytePatch[] = []
+    for (const change of changes) {
+      const track = tracks[change.streamIndex]
+      // The nth trak is ffprobe's nth stream for an MP4. If the file does not
+      // line up with what was probed, do nothing clever.
+      if (!track || track.index !== change.streamIndex) {
+        this.slowPath(id, 'the file on disk no longer lines up with what was scanned')
+        return undefined
+      }
+
+      if (change.setLanguage != null) {
+        // The plan holds the canonical ISO 639-2/B code; `mdhd` wants /T
+        // ("fra", not "fre"), which is what MP4 players read.
+        const written = languageForContainer(change.setLanguage, 'mp4')
+        const packed = packLanguage(written)
+        const currentPacked = packLanguage(track.language)
+        if (packed == null || currentPacked == null) {
+          this.slowPath(id, `a language tag ("${track.language}" or "${change.setLanguage}") is not three letters`)
+          return undefined
+        }
+        if (packed !== currentPacked) {
+          // Two bytes, big-endian, without Node's Buffer: this runs in a
+          // webview as well.
+          const expected = Uint8Array.from([currentPacked >> 8, currentPacked & 0xff])
+          const replacement = Uint8Array.from([packed >> 8, packed & 0xff])
+          patches.push({
+            offset: track.languageOffset,
+            expected,
+            replacement,
+            description: `stream ${change.streamIndex}: language ${track.language} -> ${written}`
+          })
+        }
+      }
+
+      if (change.setDefault != null && change.setDefault !== track.enabled) {
+        const header = await this.host.readRange(result.file.path, track.enabledFlagOffset, 1)
+        if (header.length !== 1) {
+          this.slowPath(id, 'the track header could not be read')
+          return undefined
+        }
+        const currentByte = header[0]
+        const nextByte = change.setDefault ? currentByte | 0x01 : currentByte & ~0x01
+        if (nextByte !== currentByte) {
+          patches.push({
+            offset: track.enabledFlagOffset,
+            expected: Uint8Array.from([currentByte]),
+            replacement: Uint8Array.from([nextByte & 0xff]),
+            description: `stream ${change.streamIndex}: default ${track.enabled} -> ${change.setDefault}`
+          })
+        }
+      }
+    }
+
+    return patches
+  }
+
+  /**
+   * The same for a Matroska file, which is most of a disc-ripped library.
+   *
+   * Narrower than the MP4 side, because EBML leaves out a value that equals
+   * its default: a track can simply not say what language it is, and writing
+   * one in would make the header longer and move every byte of the film after
+   * it. So this writes over what is already there, or refuses and says why.
+   */
+  private async matroskaPatches(
+    id: string,
+    result: AnalysisResult,
+    changes: readonly TrackPlanChange[]
+  ): Promise<BytePatch[] | undefined> {
+    const tracks = await readMatroskaTracks(result.file.path, this.host)
+    if (!tracks) {
+      this.slowPath(id, 'the Matroska header could not be read well enough to edit it safely')
+      return undefined
+    }
+
+    const plan = matroskaPatchesFor(tracks, changes, result.file)
+    if ('refusal' in plan) {
+      this.slowPath(id, plan.refusal)
+      return undefined
+    }
+    return plan.patches
+  }
+
+  /**
    * Write a metadata-only repair straight into the file.
    *
    * Returns false when the plan is anything more than language tags and
@@ -694,64 +797,11 @@ export class RepairRunner {
       return false
     }
 
-    const tracks = await readMp4Tracks(result.file.path, this.host)
-    if (!tracks) {
-      this.slowPath(id, 'the MP4 header could not be read well enough to edit it safely')
-      return false
-    }
-
-    const patches: BytePatch[] = []
-    for (const change of verdict.changes) {
-      const track = tracks[change.streamIndex]
-      // The nth trak is ffprobe's nth stream for an MP4. If the file does not
-      // line up with what was probed, do nothing clever.
-      if (!track || track.index !== change.streamIndex) {
-        this.slowPath(id, 'the file on disk no longer lines up with what was scanned')
-        return false
-      }
-
-      if (change.setLanguage != null) {
-        // The plan holds the canonical ISO 639-2/B code; `mdhd` wants /T
-        // ("fra", not "fre"), which is what MP4 players read.
-        const written = languageForContainer(change.setLanguage, 'mp4')
-        const packed = packLanguage(written)
-        const currentPacked = packLanguage(track.language)
-        if (packed == null || currentPacked == null) {
-          this.slowPath(id, `a language tag ("${track.language}" or "${change.setLanguage}") is not three letters`)
-          return false
-        }
-        if (packed !== currentPacked) {
-          // Two bytes, big-endian, without Node's Buffer: this runs in a
-          // webview as well.
-          const expected = Uint8Array.from([currentPacked >> 8, currentPacked & 0xff])
-          const replacement = Uint8Array.from([packed >> 8, packed & 0xff])
-          patches.push({
-            offset: track.languageOffset,
-            expected,
-            replacement,
-            description: `stream ${change.streamIndex}: language ${track.language} -> ${written}`
-          })
-        }
-      }
-
-      if (change.setDefault != null && change.setDefault !== track.enabled) {
-        const header = await this.host.readRange(result.file.path, track.enabledFlagOffset, 1)
-        if (header.length !== 1) {
-          this.slowPath(id, 'the track header could not be read')
-          return false
-        }
-        const currentByte = header[0]
-        const nextByte = change.setDefault ? currentByte | 0x01 : currentByte & ~0x01
-        if (nextByte !== currentByte) {
-          patches.push({
-            offset: track.enabledFlagOffset,
-            expected: Uint8Array.from([currentByte]),
-            replacement: Uint8Array.from([nextByte & 0xff]),
-            description: `stream ${change.streamIndex}: default ${track.enabled} -> ${change.setDefault}`
-          })
-        }
-      }
-    }
+    const patches =
+      result.file.container === 'matroska'
+        ? await this.matroskaPatches(id, result, verdict.changes)
+        : await this.mp4Patches(id, result, verdict.changes)
+    if (!patches) return false
 
     if (patches.length === 0) return false
 
@@ -916,13 +966,7 @@ export class RepairRunner {
 
     // Everything else the plan might do needs the file rewritten. Tags have to
     // be all of it.
-    const plan = result.plan
-    if (plan.strategy === 'transcode-video' || plan.requiresTranscode) return false
-    if (plan.videoTranscode || plan.addCompatibilityAudio) return false
-    if (plan.trackChanges.length > 0 || plan.resyncSubtitles.length > 0) return false
-    if (plan.targetContainer !== 'mp4' || plan.videoCodecTag || plan.videoLevel != null) return false
-    // Moving the index is a rewrite of the file by definition.
-    if (plan.faststart && result.file.faststart !== true) return false
+    if (!isTagEditOnly(result)) return false
 
     const job = this.jobs.get(id)
     if (!job) return false

@@ -140,7 +140,6 @@ describe('buildRepairCommand — remux', () => {
 
 describe('buildRepairCommand — track flags', () => {
   it('addresses dispositions by output ordinal, not input index', () => {
-    // Input indexes 1 and 2 are audio; after a drop they become a:0 and a:1.
     const result = analyzeFile(
       mkv([
         video({ language: 'jpn' }),
@@ -151,9 +150,12 @@ describe('buildRepairCommand — track flags', () => {
     )
     const { args } = buildRepairCommand({ result, settings: DEFAULT_SETTINGS, outputPath: OUT })
 
-    // Track 2 (jpn) becomes the default; track 1 (eng) loses the flag.
-    expect(valueAfter(args, '-disposition:a:1')).toBe('default')
-    expect(valueAfter(args, '-disposition:a:0')).toBe('0')
+    // The film is Japanese, so input 2 becomes the default — and is written
+    // first, which is the whole point of the ordinals: it is addressed as a:0
+    // although it is input index 2, and the English track it displaced is a:1.
+    expect(args.join(' ')).toContain('-map 0:2 -map 0:1')
+    expect(valueAfter(args, '-disposition:a:0')).toBe('default')
+    expect(valueAfter(args, '-disposition:a:1')).toBe('0')
   })
 
   it('writes corrected language tags against the output ordinal', () => {

@@ -22,6 +22,7 @@ import { revealItemInDir } from '@tauri-apps/plugin-opener'
 import { withDefaults } from '@shared/defaults.js'
 import { parseLaunchArgs } from '@shared/launch.js'
 import { analyzeFile } from '@shared/plex/analyze.js'
+import { analyzeEditOnly } from '@shared/plex/edit-only.js'
 import { ProbeError, probeFile } from '@shared/plex/probe.js'
 import { DOLBY_VISION_HDR10_FILTER } from '@shared/plex/rules.js'
 import { runScan, type KnownFile } from '@shared/plex/scan.js'
@@ -1008,8 +1009,14 @@ function buildApi() {
               jobs.push(
                 active.enqueue({
                   // `edits` is set when this came from the metadata screen: the
-                  // plan then includes what was asked for by hand.
-                  result: analyzeFile(probed, settings, request.edits),
+                  // plan then includes what was asked for by hand. With
+                  // `editsOnly`, the plan is that edit and nothing else — the
+                  // rules are not asked, because the edit is often the fact
+                  // that changes their answer.
+                  result:
+                    request.editsOnly && request.edits
+                      ? analyzeEditOnly(probed, settings, request.edits)
+                      : analyzeFile(probed, settings, request.edits),
                   settings,
                   mode: repairModeFor(probed.path, overrides, settings.defaultMode, mode),
                   caps: environment.capabilities,

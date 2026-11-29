@@ -17,6 +17,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import type { AnalysisResult, AppSettings, MetadataEdit, TrackEdit } from '@shared/types.js'
 import { EDITABLE_TAGS, changesAnything, episodeFieldsFor, isEmptyEdit, tagsOf } from '@shared/plex/metadata.js'
 import { analyzeFile } from '@shared/plex/analyze.js'
+import { analyzeEditOnly, writeCost } from '@shared/plex/edit-only.js'
 import { languageOptions } from '@shared/languages.js'
 import { guessEpisode, guessTitle, type TmdbKind } from '@shared/tmdb.js'
 import { anythingAskable, metadataSession } from '@shared/metadata/service.js'
@@ -39,7 +40,12 @@ export default function MetadataDialog({
 }: {
   result: AnalysisResult
   settings: AppSettings
-  onApply: (edit: MetadataEdit) => void
+  /**
+   * `onlyThis` writes the edit and leaves the rest of the file alone — which
+   * is usually a few bytes written where the file lies rather than a copy of
+   * the whole film.
+   */
+  onApply: (edit: MetadataEdit, onlyThis: boolean) => void
   onClose: () => void
 }): React.JSX.Element {
   const { file } = result
@@ -105,6 +111,12 @@ export default function MetadataDialog({
   // The same analysis every other repair gets, so the cost and the actions on
   // screen are the ones that will actually happen.
   const preview = useMemo(() => analyzeFile(file, settings, edit), [file, settings, edit])
+  // The same edit on its own, which is the other thing this screen can do.
+  const alone = useMemo(() => analyzeEditOnly(file, settings, edit), [file, settings, edit])
+  const aloneCost = useMemo(() => writeCost(alone, settings), [alone, settings])
+  // The same question of the whole repair, so the two panes are comparable:
+  // a plan that is also only a header edit must not be billed as a copy.
+  const wholeCost = useMemo(() => writeCost(preview, settings), [preview, settings])
   const worthDoing = !isEmptyEdit(edit) && changesAnything(edit, file)
 
   const setTrack = (index: number, patch: TrackEdit): void => {
@@ -407,12 +419,29 @@ export default function MetadataDialog({
             <h4 className="block-heading">What this will do</h4>
             {worthDoing ? (
               <>
+                {/*
+                 * Two offers, because they are genuinely different jobs. The
+                 * first writes what you typed, usually without copying the
+                 * file. The second repairs the file as well — and what it
+                 * wants to do may change once the first has been written,
+                 * since a language tag is often the fact the rest is decided
+                 * from. Hence the order: the cheap, certain one first.
+                 */}
+                <h5 className="block-subheading">Save this alone</h5>
+                <ul>
+                  {alone.plan.actions.map((action) => (
+                    <li key={action.label}>{action.label}</li>
+                  ))}
+                </ul>
+                <p className="block-note">{aloneCost}</p>
+
+                <h5 className="block-subheading">Save and repair</h5>
                 <ul>
                   {preview.plan.actions.map((action) => (
                     <li key={action.label}>{action.label}</li>
                   ))}
                 </ul>
-                <p className="block-note">{preview.plan.costNote}</p>
+                <p className="block-note">{wholeCost}</p>
                 {preview.plan.requiresTranscode ? (
                   <p className="metadata-problem">
                     This file also needs its video re-encoded, which a safe remux will not do — so it would be
@@ -433,8 +462,11 @@ export default function MetadataDialog({
           <button ref={closeButton} onClick={onClose}>
             Cancel
           </button>
-          <button className="primary" disabled={!worthDoing} onClick={() => onApply(edit)}>
-            Apply
+          <button disabled={!worthDoing} onClick={() => onApply(edit, false)}>
+            Save and repair
+          </button>
+          <button className="primary" disabled={!worthDoing} onClick={() => onApply(edit, true)}>
+            Save this alone
           </button>
         </div>
       </div>

@@ -20,6 +20,8 @@
  * up writing an episode number into a field nothing reads.
  */
 
+import type { AnalysisResult } from '../types.js'
+
 /**
  * PlexFixer's tag key to the mp4tags flag that writes it.
  *
@@ -86,4 +88,34 @@ export function buildMp4TagsCommand(mediaPath: string, tags: Record<string, stri
   // The file last, which is where mp4tags expects it.
   args.push(mediaPath)
   return args
+}
+
+/**
+ * Whether writing the file's own tags is the *whole* of this repair.
+ *
+ * The tag edit writes a few bytes into the header and leaves the film where
+ * it lies, so it is only ever right when nothing else in the plan needs the
+ * file rewritten. A plan that also drops a track, moves one to the front, or
+ * re-encodes has to copy the file anyway, and doing both would write it
+ * twice — and, worse, the tags would be written to a file that is about to be
+ * replaced by one without them.
+ *
+ * Only the plan is judged here. Whether the tool exists, whether the file is
+ * an MP4 and whether the repair is being written back over the original are
+ * the caller's to answer.
+ */
+export function isTagEditOnly(result: AnalysisResult): boolean {
+  const { plan, file } = result
+  if (!plan.metadataTags || Object.keys(plan.metadataTags).length === 0) return false
+
+  if (plan.strategy === 'transcode-video' || plan.requiresTranscode) return false
+  if (plan.videoTranscode || plan.addCompatibilityAudio) return false
+  if (plan.trackChanges.length > 0 || plan.resyncSubtitles.length > 0) return false
+  // Which track comes first is part of the file's layout, not its header.
+  if (plan.firstTracks) return false
+  if (plan.targetContainer !== 'mp4' || plan.videoCodecTag || plan.videoLevel != null) return false
+  // Moving the index is a rewrite of the file by definition.
+  if (plan.faststart && file.faststart !== true) return false
+
+  return true
 }

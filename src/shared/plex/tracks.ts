@@ -16,10 +16,12 @@ import type {
   VideoStream,
   AppSettings
 } from '../types.js'
+import type { MetadataEdit } from './metadata.js'
 import { UNDEFINED_LANGUAGE, isUndefinedLanguage, normalizeLanguage } from '../languages.js'
 import { audioCodecTier } from './rules.js'
 
 export type PrimaryLanguageSource =
+  | 'set-by-hand'
   | 'video-stream-tag'
   | 'preferred-setting'
   | 'majority-audio'
@@ -99,12 +101,24 @@ export function looksSdh(stream: SubtitleStream): boolean {
 /**
  * Work out the file's primary language — the language the content is "in".
  *
- * The video stream's own language tag wins when it is set, since that is the
- * explicit statement of intent for the title. Otherwise fall back to the audio
- * tracks, preferring the language the user asked for when it is present.
+ * A language somebody typed onto the video track wins outright: they know
+ * what the film is, and they have just said so. Otherwise the video stream's
+ * own tag, since that is the file's explicit statement about the title. Only
+ * then the audio tracks, preferring the language the user asked for when it
+ * is present.
  */
-export function resolvePrimaryLanguage(file: MediaFile, settings: AppSettings): PrimaryLanguage {
+export function resolvePrimaryLanguage(
+  file: MediaFile,
+  settings: AppSettings,
+  edits?: MetadataEdit
+): PrimaryLanguage {
   const video = videoStreams(file)[0]
+
+  const byHand = video ? edits?.tracks?.[video.index]?.language : undefined
+  if (byHand && !isUndefinedLanguage(byHand)) {
+    return { language: normalizeLanguage(byHand), source: 'set-by-hand' }
+  }
+
   if (video && !isUndefinedLanguage(video.language)) {
     return { language: normalizeLanguage(video.language), source: 'video-stream-tag' }
   }

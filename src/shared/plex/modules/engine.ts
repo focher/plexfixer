@@ -60,7 +60,7 @@ function mediaContext(file: MediaFile, settings: AppSettings, edits?: MetadataEd
     video: videoStreams(file),
     audio: audioStreams(file),
     subtitles: subtitleStreams(file),
-    primary: resolvePrimaryLanguage(file, settings)
+    primary: resolvePrimaryLanguage(file, settings, edits)
   }
 }
 
@@ -159,6 +159,7 @@ export function analyzeWithModules(
     }
     if (fragment?.resyncSubtitles?.length) plan.resyncSubtitles.push(...fragment.resyncSubtitles)
     if (fragment?.videoLevel !== undefined) plan.videoLevel = fragment.videoLevel
+    if (fragment?.firstTracks) plan.firstTracks = { ...plan.firstTracks, ...fragment.firstTracks }
     if (fragment?.metadataTags) plan.metadataTags = { ...plan.metadataTags, ...fragment.metadataTags }
   }
 

@@ -191,6 +191,9 @@ export type FindingCode =
   | 'default-subtitle-language-mismatch'
   | 'forced-subtitle-not-flagged'
   | 'preferred-audio-language-absent'
+  | 'video-language-missing'
+  | 'audio-order-first-wrong'
+  | 'subtitle-order-first-wrong'
   // what the file says about itself
   | 'metadata-missing'
   /**
@@ -266,6 +269,28 @@ export interface TrackPlanChange {
   resync?: boolean
   /** Reason shown in the UI next to the change. */
   reason: string
+}
+
+/**
+ * The track that should come first in the output, within its own kind.
+ *
+ * A flag saying which audio track is the default is a statement, and a client
+ * is free not to read it. Many do not: they play whichever audio track is
+ * first in the file and nothing else. The order is the one thing every player
+ * agrees on, so a file whose first track is the right one plays correctly
+ * everywhere — including on the clients that would have ignored the flag.
+ *
+ * These are *source* stream indexes, not output ordinals: the track named
+ * here is moved to the front of its own kind and everything else keeps the
+ * order it had. Nothing is dropped, nothing is re-encoded, and the flags are
+ * written as well — the order is a second statement of the same thing, for
+ * the clients that cannot hear the first.
+ */
+export interface FirstTracks {
+  /** The audio track to write first, when it is not first already. */
+  audioStreamIndex?: number
+  /** The subtitle track to write first, when it is not first already. */
+  subtitleStreamIndex?: number
 }
 
 export interface PlanAction {
@@ -365,6 +390,14 @@ export interface RepairPlan {
    * on, or when a rule asked for these tracks by name.
    */
   resyncSubtitles: number[]
+  /**
+   * Tracks to move to the front of their own kind in the output.
+   *
+   * Only ever set when the move actually changes the order, so its presence
+   * means the file has to be rewritten: stream order is the one thing a
+   * header edit cannot change.
+   */
+  firstTracks?: FirstTracks
   /** Set when a companion AAC track should be added. */
   addCompatibilityAudio?: CompatibilityAudioSpec
   /**
@@ -429,7 +462,13 @@ export interface AnalysisResult {
   /** The language chosen as the file's primary/original language. */
   primaryLanguage: string
   /** How `primaryLanguage` was determined, for display. */
-  primaryLanguageSource: 'video-stream-tag' | 'preferred-setting' | 'majority-audio' | 'first-audio' | 'fallback'
+  primaryLanguageSource:
+    | 'set-by-hand'
+    | 'video-stream-tag'
+    | 'preferred-setting'
+    | 'majority-audio'
+    | 'first-audio'
+    | 'fallback'
   /** When the file was probed (ms since epoch); set by the scanner, not by analysis. */
   scannedAt?: number
   /** The folder this file was found under, for mirroring into an output directory. */
@@ -1061,6 +1100,17 @@ export interface RepairRequest {
    * against a file that changed underneath it.
    */
   edits?: MetadataEdit
+  /**
+   * Write the edit and nothing else.
+   *
+   * The ordinary repair folds a hand edit into everything else the rules want
+   * done to the file. This says to do only what was asked — which for a
+   * language tag or a default flag is a few bytes written where the file
+   * lies, rather than a copy of the whole film. What else the file needs is a
+   * question for the next scan, which will be reading a file that now says
+   * what it is.
+   */
+  editsOnly?: boolean
 }
 
 /** What the main process found when it looked for the ffmpeg toolchain. */

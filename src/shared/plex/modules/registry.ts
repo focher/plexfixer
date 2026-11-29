@@ -42,11 +42,13 @@ import { trackAudioMissing } from './checks/track-audio-missing.js'
 import { trackDefaultAudio } from './checks/track-default-audio.js'
 import { trackDefaultSubtitle } from './checks/track-default-subtitle.js'
 import { trackForcedSubtitle } from './checks/track-forced-subtitle.js'
+import { trackOrder } from './checks/track-order.js'
 import { metadataMissing } from './checks/metadata-missing.js'
 
 import { transcodeVideo } from './repairs/transcode-video.js'
 import { rewrapContainer } from './repairs/rewrap-container.js'
 import { moveIndexToFront } from './repairs/move-index-to-front.js'
+import { orderTracks } from './repairs/order-tracks.js'
 import { retagHevc } from './repairs/retag-hevc.js'
 import { relabelH264Level } from './repairs/relabel-h264-level.js'
 import { mp4SubtitleDefault } from './repairs/mp4-subtitle-default.js'
@@ -69,9 +71,10 @@ import { dropCoverArt } from './repairs/drop-cover-art.js'
  * codec MP4 cannot hold actually blocks the move to MP4. Then audio, then the
  * container itself, then the subtitles — which cannot be judged until the
  * container is settled, since what can be stored depends on where it is going.
- * The track metadata comes last and depends on none of it, and what the file
- * says about itself comes after even that, since it is the one check here that
- * is not about playback.
+ * The track metadata comes last and depends on none of it — except for track
+ * order, which depends on all of it: which track should be written first is
+ * decided by which one should play. What the file says about itself comes
+ * after even that, since it is the one check here that is not about playback.
  */
 export const CHECK_MODULES: readonly CheckModule[] = [
   drmProtected,
@@ -102,6 +105,9 @@ export const CHECK_MODULES: readonly CheckModule[] = [
   trackDefaultAudio,
   trackDefaultSubtitle,
   trackForcedSubtitle,
+  // After both default checks: which track should be written first is decided
+  // by which one should play, and that is what they settle.
+  trackOrder,
   metadataMissing
 ]
 
@@ -118,6 +124,7 @@ export const REPAIR_MODULES: readonly RepairModule[] = [
   convertDolbyVision7,
   rewrapContainer,
   moveIndexToFront,
+  orderTracks,
   retagHevc,
   relabelH264Level,
   mp4SubtitleDefault,

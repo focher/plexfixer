@@ -53,9 +53,21 @@ describe('inPlaceVerdict — what it refuses', () => {
     inPlaceVerdict(analyze(file, patch)).refusal
 
   it('refuses a container change', () => {
+    // A Matroska file whose plan ends in MP4: its header can be edited, but
+    // editing the header of a file about to become a different file is
+    // editing the wrong file.
     expect(
       refusalFor(mkv([video({ language: 'eng' }), mainAudio({ index: 1, language: 'eng' })]))
-    ).toBe('not-mp4')
+    ).toBe('container-change')
+  })
+
+  it('refuses a container it cannot write at all', () => {
+    const avi = mkv([video({ language: 'eng' }), mainAudio({ index: 1, language: 'eng' })], {
+      container: 'other',
+      extension: 'avi',
+      formatName: 'avi'
+    })
+    expect(refusalFor(avi, { targetContainer: 'mkv' })).toBe('not-editable')
   })
 
   it('refuses anything needing a re-encode', () => {

@@ -60,6 +60,9 @@ fix — which is how you run a library you only ever want remuxed, by turning of
 - Missing or non-standard language tags (`en-US`, `fra`, `English` → `eng`, `fre`)
 - Missing, duplicated, or wrong-language default audio
 - Default subtitles that should not be on, and forced tracks missing the forced flag
+- The wrong track written first — many clients ignore the default flag and play
+  whichever audio track comes first, so the track that should play is moved to
+  the front as well as flagged
 
 ## What it does about it
 
@@ -202,15 +205,33 @@ Nothing is stored while you type: an edit is made, previewed and applied in one
 go, so there is no pending edit to go stale against a file that changed
 underneath it.
 
+There are two ways to save, and the screen costs both before you choose:
+
+| | |
+| --- | --- |
+| **Save this alone** | Writes what you typed and nothing else. A language tag or a default flag is a fixed-width field, so it goes straight into the header where the file lies — no copy, however large the film. |
+| **Save and repair** | Writes it *and* everything else the rules want done to the file, as one pass. |
+
+Saving on its own is usually the thing to do first, because a language tag is
+often the fact the rest is decided from: a video track that says it is Japanese
+changes which audio track should play, and therefore which should come first.
+Write it, and the file is read again on its own — the scan after it is the one
+that knows what it is looking at.
+
 What you set beats what the rules decided about the same track — that is the
 point of being able to set it — but the two are merged rather than one
 replacing the other, so naming a track does not quietly undo a language tag a
 check corrected.
 
-Flags and language tags on an MP4 are still written straight into the header.
-A **title, or any file tag, is text of any length**, so it cannot be slotted
-into the space the old one occupied: setting one rewrites the file. The plan
-says so before you agree to it.
+Flags and language tags are written straight into the header, in **MP4 and
+Matroska alike** — three bytes for three bytes, with the before and after of
+every field listed in the job log and the edit undone automatically if the file
+does not read back correctly. Matroska leaves out a field that holds its
+default value, though, so a track that does not say what language it is has
+nowhere to write one: that file is copied, and the log says why. A **title, or
+any file tag, is text of any length** and cannot be slotted into the space the
+old one occupied, so setting one rewrites the file either way. The plan says so
+before you agree to it.
 
 **Looking a title up.** Settings → Metadata takes a credential for
 [themoviedb.org](https://www.themoviedb.org), and the search box on the
@@ -955,6 +976,19 @@ ffmpeg command builder. It also includes integration tests that synthesise real
 media with ffmpeg, run the generated repair commands and re-probe the output to
 confirm the problems are actually gone — those are skipped automatically when
 ffmpeg is not installed.
+
+The two header readers — the ones that write into other people's films — can
+also be pointed at a real library, which is the only way to find out whether
+they agree with ffprobe about files this repository did not write:
+
+```bash
+REAL_MEDIA="/path/a.mkv,/path/b.m4v" npx vitest run tests/real-media.test.ts
+```
+
+It is skipped when `REAL_MEDIA` is unset, and it never writes to the files it
+is given: where it has to test a write, it copies the header into a temporary
+directory and patches the copy. Safe to point at a library that matters, or at
+a read-only share.
 
 The subtitle code is tested the same way, in two halves. The arithmetic — cue
 parsing, the correlation, the chunking, the batching — is checked against

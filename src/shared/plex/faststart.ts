@@ -19,6 +19,9 @@ export function isIndexMoveOnly(result: AnalysisResult): boolean {
   if (plan.addCompatibilityAudio || plan.resyncSubtitles.length > 0) return false
   if (plan.videoLevel != null) return false
   if (plan.trackChanges.length > 0) return false
+  // qt-faststart moves the index and patches the offsets it shifted. It has
+  // no opinion about streams at all, so it cannot move one to the front.
+  if (plan.firstTracks) return false
 
   // The plan carries the tag the output should have, which is usually the one
   // the file already has; only a real change rules this out.

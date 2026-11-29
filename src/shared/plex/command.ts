@@ -270,8 +270,30 @@ export function buildRepairCommand(options: BuildCommandOptions): BuiltCommand {
   const coverTracks = toMp4
     ? file.streams.filter((s) => s.kind === 'video' && isCoverArt(s) && !dropped.has(s.index))
     : []
-  const audioTracks = file.streams.filter((s) => s.kind === 'audio' && !dropped.has(s.index))
-  const subtitleTracks = file.streams.filter((s) => s.kind === 'subtitle' && !dropped.has(s.index))
+  /**
+   * The track the plan wants first, moved to the front of its own kind.
+   *
+   * Stable: everything else keeps the order it had, so a file with five audio
+   * tracks comes out with the same five and only one of them has moved. This
+   * is the whole of what "reorder" means here — nothing is dropped and
+   * nothing is re-encoded, and a client that ignores the default flag and
+   * plays the first track it finds now lands on the right one.
+   */
+  const promote = <T extends MediaStream>(streams: T[], index: number | undefined): T[] => {
+    if (index == null) return streams
+    const at = streams.findIndex((stream) => stream.index === index)
+    if (at <= 0) return streams
+    return [streams[at], ...streams.slice(0, at), ...streams.slice(at + 1)]
+  }
+
+  const audioTracks = promote(
+    file.streams.filter((s) => s.kind === 'audio' && !dropped.has(s.index)),
+    plan.firstTracks?.audioStreamIndex
+  )
+  const subtitleTracks = promote(
+    file.streams.filter((s) => s.kind === 'subtitle' && !dropped.has(s.index)),
+    plan.firstTracks?.subtitleStreamIndex
+  )
   const attachments = file.streams.filter((s) => s.kind === 'attachment')
 
   for (const stream of videoTracks) keep(stream)

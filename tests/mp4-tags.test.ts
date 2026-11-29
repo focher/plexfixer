@@ -16,9 +16,13 @@ import {
   MP4_TAG_FLAGS,
   buildMp4TagsCommand,
   canWriteWithMp4Tags,
-  isMp4Container
+  isMp4Container,
+  isTagEditOnly
 } from '@shared/plex/mp4-tags.js'
 import { EDITABLE_TAGS } from '@shared/plex/metadata.js'
+import { analyzeFile } from '@shared/plex/analyze.js'
+import { DEFAULT_SETTINGS } from '../src/shared/defaults.js'
+import { audio, mainAudio, mp4, video } from './fixtures.js'
 
 describe('the mapping to mp4tags', () => {
   it('covers every tag the editor can change', () => {
@@ -94,5 +98,44 @@ describe('when it can be used at all', () => {
     expect(canWriteWithMp4Tags({ title: 'Heat' })).toBe(true)
     expect(canWriteWithMp4Tags({ title: 'Heat', sort_name: 'Heat' })).toBe(false)
     expect(canWriteWithMp4Tags({})).toBe(false)
+  })
+})
+
+describe('when writing the tags is the whole repair', () => {
+  const title = { tags: { title: 'Casino Royale' } }
+
+  it('takes a file that needs nothing else', () => {
+    const result = analyzeFile(
+      mp4([video({ language: 'eng' }), mainAudio({ index: 1, language: 'eng' })]),
+      DEFAULT_SETTINGS,
+      title
+    )
+    expect(result.plan.metadataTags?.title).toBe('Casino Royale')
+    expect(isTagEditOnly(result)).toBe(true)
+  })
+
+  it('refuses a plan that also moves a track to the front', () => {
+    /*
+     * The quiet way to lose a repair. The tag edit writes a few bytes into the
+     * header and leaves the file where it lies — it cannot move a track, and
+     * it reports success, so the reorder would simply never happen and the
+     * next scan would ask for it again.
+     */
+    const result = analyzeFile(
+      mp4([
+        video({ language: 'eng' }),
+        audio({ index: 1, language: 'eng', title: 'Commentary' }),
+        mainAudio({ index: 2, language: 'eng' })
+      ]),
+      DEFAULT_SETTINGS,
+      title
+    )
+    expect(result.plan.firstTracks?.audioStreamIndex).toBe(2)
+    expect(isTagEditOnly(result)).toBe(false)
+  })
+
+  it('has nothing to do when the plan writes no tags', () => {
+    const result = analyzeFile(mp4([video({ language: 'eng' }), mainAudio({ index: 1, language: 'eng' })]), DEFAULT_SETTINGS)
+    expect(isTagEditOnly(result)).toBe(false)
   })
 })

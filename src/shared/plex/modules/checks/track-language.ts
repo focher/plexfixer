@@ -8,10 +8,10 @@
  * defaults chosen from the tags that are about to be replaced.
  */
 
-import type { AudioStream, SubtitleStream, TrackPlanChange } from '../../../types.js'
+import type { AudioStream, SubtitleStream, TrackPlanChange, VideoStream } from '../../../types.js'
 
 export function effectiveLanguage(
-  stream: AudioStream | SubtitleStream,
+  stream: AudioStream | SubtitleStream | VideoStream,
   changes: readonly TrackPlanChange[]
 ): string {
   const change = changes.find((c) => c.streamIndex === stream.index && c.setLanguage)

@@ -78,6 +78,9 @@ describe('the registry', () => {
     'audio-missing',
     'container-blocked-by-stream',
     'preferred-audio-language-absent',
+    // Nothing in a file to work the language out from, and nothing to invent
+    // one from either. Somebody has to say what the film is in.
+    'video-language-missing',
     // Reported for somebody to act on by hand, on the metadata screen. No
     // repair could answer it: picking the right film is the whole of it.
     'metadata-missing'

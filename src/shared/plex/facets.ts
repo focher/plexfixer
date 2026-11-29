@@ -28,6 +28,7 @@ export type ResultFacet =
   | 'codec-tag'
   | 'audio-default'
   | 'subtitle-flags'
+  | 'track-order'
   | 'languages'
   | 'drop-tracks'
   | 'resync-subtitles'
@@ -49,6 +50,7 @@ export const FACET_ORDER: ResultFacet[] = [
   'codec-tag',
   'audio-default',
   'subtitle-flags',
+  'track-order',
   'languages',
   'drop-tracks',
   'resync-subtitles',
@@ -94,6 +96,10 @@ export const FACET_INFO: Record<ResultFacet, FacetDescription> = {
   'subtitle-flags': {
     label: 'Subtitle flag change',
     hint: 'A subtitle track has its default or forced flag changed.'
+  },
+  'track-order': {
+    label: 'Reorders tracks',
+    hint: 'The track that should play is not the first one in the file, so it is moved to the front — which means rewriting the file.'
   },
   languages: {
     label: 'Language tags',
@@ -158,6 +164,7 @@ export function facetsFor(result: AnalysisResult): Set<ResultFacet> {
     }
   }
 
+  if (plan.firstTracks) facets.add('track-order')
   if (plan.resyncSubtitles.length > 0) facets.add('resync-subtitles')
   if (plan.addCompatibilityAudio) facets.add('add-aac')
   if (plan.videoTranscode || plan.requiresTranscode) facets.add('transcode-video')

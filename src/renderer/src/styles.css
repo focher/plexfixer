@@ -2327,6 +2327,21 @@ button.expander:hover:not(:disabled) {
   padding: 3px 5px;
 }
 
+/*
+ * The two offers in the metadata preview: what this edit costs on its own,
+ * and what repairing the file as well would cost. Quieter than a block
+ * heading, because they sit inside one.
+ */
+.block-subheading {
+  margin: 12px 0 2px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.block-subheading:first-of-type {
+  margin-top: 2px;
+}
+
 .metadata-preview ul {
   margin: 4px 0 6px;
   padding-left: 18px;

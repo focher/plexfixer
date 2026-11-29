@@ -206,6 +206,8 @@ export default function App(): React.JSX.Element {
    */
   const announcerRef = useRef<MetadataSession>(undefined)
   const announcedRef = useRef<Set<string>>(new Set())
+  /** Jobs that wrote an edit on its own, whose file should be read again. */
+  const rescanAfterRef = useRef<Set<string>>(new Set())
   const jobsRef = useRef<Job[]>([])
 
   // The About menu item, which the main process routes here rather than to
@@ -307,6 +309,7 @@ export default function App(): React.JSX.Element {
         return next
       })
       void announceRepair(job)
+      void rescanAfterEdit(job)
     })
     return () => {
       flush()
@@ -717,12 +720,45 @@ export default function App(): React.JSX.Element {
    * for outright, and a file sitting in Report only is not a reason to drop an
    * instruction on the floor. The dialog has already shown what it will do.
    */
-  const applyMetadata = useCallback(async (path: string, edits: MetadataEdit) => {
+  /**
+   * Queue what somebody typed on the metadata screen.
+   *
+   * `onlyThis` writes that edit and nothing else — for a language tag or a
+   * flag, a few bytes written where the file lies rather than a copy of the
+   * film. The row is then read again on its own, because the edit is often
+   * the fact the rest of the rules are decided from: a video track that now
+   * says it is Japanese may want a different audio track playing, and first.
+   */
+  const applyMetadata = useCallback(async (path: string, edits: MetadataEdit, onlyThis = false) => {
     const entry = libraryRef.current.get(path)
     if (!entry) return
     setTab('jobs')
-    await window.plexfixer.jobs.enqueue([{ file: entry.file, scanRoot: entry.scanRoot, edits }], 'safe-remux')
+    const queued = await window.plexfixer.jobs.enqueue(
+      [{ file: entry.file, scanRoot: entry.scanRoot, edits, editsOnly: onlyThis }],
+      'safe-remux'
+    )
+    if (onlyThis) for (const job of queued) rescanAfterRef.current.add(job.id)
   }, [])
+
+  /**
+   * Read a file again once its own edit has been written.
+   *
+   * The point of saving an edit on its own is that what the file needs is a
+   * different question afterwards, so the answer on screen has to be the one
+   * from after. Done per job rather than for every repair: an ordinary repair
+   * has already decided everything it was going to.
+   */
+  const rescanAfterEdit = useCallback(
+    async (job: Job): Promise<void> => {
+      if (!rescanAfterRef.current.has(job.id)) return
+      if (job.state === 'queued' || job.state === 'running') return
+      // Dropped first: a job reports itself more than once after it finishes.
+      rescanAfterRef.current.delete(job.id)
+      if (job.state !== 'done') return
+      await refreshFile(job.sourcePath)
+    },
+    [refreshFile]
+  )
 
   /** The same thing for a whole selection, queued in one go. */
   const applyMetadataMany = useCallback(async (edits: { path: string; edit: MetadataEdit }[]) => {
@@ -1258,7 +1294,7 @@ export default function App(): React.JSX.Element {
                     environment={environment}
                     onSetMode={(path, mode) => void setMode(path, mode)}
                     onRepair={(paths, mode) => void repair(paths, mode)}
-                    onApplyMetadata={(path, edits) => void applyMetadata(path, edits)}
+                    onApplyMetadata={(path, edits, onlyThis) => void applyMetadata(path, edits, onlyThis)}
                     onSubtitleWritten={(path) => {
                       // The track list is part of the probe, so the row is
                       // re-read rather than patched: the new file is beside the
@@ -1302,7 +1338,7 @@ export default function App(): React.JSX.Element {
                     settings={settings}
                     environment={environment}
                     appVersion={about?.version}
-                    onApplyMetadata={(path, edits) => void applyMetadata(path, edits)}
+                    onApplyMetadata={(path, edits, onlyThis) => void applyMetadata(path, edits, onlyThis)}
                     onSubtitleWritten={(path) => void refreshFile(path)}
                     onClose={() => setOpenPath(undefined)}
                     outputOverride={outputOverrides[openResult.file.path]}

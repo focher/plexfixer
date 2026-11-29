@@ -135,6 +135,7 @@ function OutputPicker({
 }
 
 const SOURCE_LABEL: Record<AnalysisResult['primaryLanguageSource'], string> = {
+  'set-by-hand': 'the language you set on the video track',
   'video-stream-tag': 'from the video track’s language tag',
   'preferred-setting': 'from your preferred audio language',
   'majority-audio': 'from the majority of audio tracks',
@@ -172,7 +173,7 @@ export default function FileDetail({
   environment?: EnvironmentInfo
   appVersion?: string
   /** Queue a repair that writes what was set on the metadata screen. */
-  onApplyMetadata?: (path: string, edit: MetadataEdit) => void
+  onApplyMetadata?: (path: string, edit: MetadataEdit, onlyThis: boolean) => void
   /** A subtitle track went into the film, so the row's streams are stale. */
   onSubtitleWritten?: (path: string) => void
   /** Shown as a panel beside the list, which can be dismissed. */
@@ -317,9 +318,9 @@ export default function FileDetail({
           result={result}
           settings={settings}
           onClose={() => setEditingMetadata(false)}
-          onApply={(edit) => {
+          onApply={(edit, onlyThis) => {
             setEditingMetadata(false)
-            onApplyMetadata(file.path, edit)
+            onApplyMetadata(file.path, edit, onlyThis)
           }}
         />
       ) : null}

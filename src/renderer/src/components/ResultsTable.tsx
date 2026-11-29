@@ -61,8 +61,13 @@ export interface ResultsTableProps {
   onToggleAll: () => void
   /** Leave `mode` out to repair in the file's own mode. */
   onRepair: (paths: string[], mode?: RepairMode) => void
-  /** Queue a repair that writes metadata somebody set by hand. */
-  onApplyMetadata?: (path: string, edit: MetadataEdit) => void
+  /**
+   * Queue a repair that writes metadata somebody set by hand.
+   *
+   * `onlyThis` writes that edit and nothing else, which for a language tag or
+   * a flag is a few bytes written where the file lies.
+   */
+  onApplyMetadata?: (path: string, edit: MetadataEdit, onlyThis: boolean) => void
   /** A subtitle landed beside a film, so that row needs re-reading. */
   onSubtitleWritten?: (path: string) => void
   /** The row whose details are open in the panel beside the list. */
