@@ -257,3 +257,69 @@ describe('reordering what is waiting', () => {
     expect(queue.pendingCount).toBe(2)
   })
 })
+
+describe('giving a slot up before the task has finished', () => {
+  /*
+   * The end of a repair written through a scratch folder is a copy back to
+   * the destination, and only one of those runs at a time. Holding a slot
+   * through it would mean a queue set to two files at once was reading one
+   * file, not two, for as long as the copy took.
+   */
+  it('lets the next task start while the one that yielded carries on', async () => {
+    const queue = new TaskQueue(2)
+    const work = tasks()
+    for (const id of ['a', 'b', 'c']) work.add(queue, id)
+
+    expect(work.started).toEqual(['a', 'b'])
+    expect(queue.activeCount).toBe(2)
+
+    expect(queue.releaseSlot('a')).toBe(true)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    // 'a' is still running — it has not been cancelled or abandoned, it has
+    // only stopped counting against the limit.
+    expect(work.started).toEqual(['a', 'b', 'c'])
+    expect(queue.activeCount).toBe(2)
+  })
+
+  it('does not count the slot out twice when the task finally ends', async () => {
+    const queue = new TaskQueue(1)
+    const work = tasks()
+    for (const id of ['a', 'b', 'c']) work.add(queue, id)
+
+    expect(queue.releaseSlot('a')).toBe(true)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(work.started).toEqual(['a', 'b'])
+
+    // Were the slot taken off again here, the count would go negative and the
+    // queue would run more at once than it is set to, for ever.
+    await work.finish('a')
+    expect(queue.activeCount).toBe(1)
+    expect(work.started).toEqual(['a', 'b'])
+
+    await work.finish('b')
+    expect(work.started).toEqual(['a', 'b', 'c'])
+    expect(queue.activeCount).toBe(1)
+  })
+
+  it('refuses a second release, and anything that is not running', async () => {
+    const queue = new TaskQueue(2)
+    const work = tasks()
+    for (const id of ['a', 'b', 'c']) work.add(queue, id)
+
+    expect(queue.releaseSlot('a')).toBe(true)
+    expect(queue.releaseSlot('a')).toBe(false)
+    // 'c' was still waiting when this was asked, so it has no slot to give.
+    expect(queue.releaseSlot('nobody')).toBe(false)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(queue.activeCount).toBe(2)
+  })
+
+  it('can still cancel a task that has given its slot up', async () => {
+    const queue = new TaskQueue(1)
+    const work = tasks()
+    work.add(queue, 'a')
+    expect(queue.releaseSlot('a')).toBe(true)
+    expect(queue.cancel('a')).toBe(true)
+  })
+})

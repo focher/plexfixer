@@ -15,6 +15,7 @@ export const PHASE_LABEL: Record<JobPhase, string> = {
   'qt-faststart': 'Moved the index with qt-faststart',
   finalise: 'Moved the index to the front',
   verify: 'Re-probed the output',
+  'copy-wait': 'Waited for the destination to be free',
   stage: 'Copied out of the scratch folder',
   promote: 'Moved into place',
   subtitles: 'Checked subtitle timing',
@@ -125,6 +126,18 @@ export function diagnoseMetrics(metrics: JobMetrics | undefined): string[] {
         (finalise.ms / ffmpeg.ms) * 100
       )}% of the ffmpeg run. That is a second pass over the whole file, and it is unavoidable for a file whose ` +
         'index sits at the end.'
+    )
+  }
+
+  // Time spent waiting for another repair to finish writing. Worth saying
+  // out loud: it is the one part of a repair that is not about this file at
+  // all, and without it the wait is read as the copy being slow.
+  const waited = phase(metrics, 'copy-wait')
+  if (waited && waited.ms > 5000) {
+    notes.push(
+      `It waited ${formatMs(waited.ms)} for another repair to finish copying to the destination. One file is ` +
+        'copied back at a time on purpose — two at once finish later than two in turn — and the queue went on ' +
+        'reading other files throughout. Lowering how many files run at once shortens this queue.'
     )
   }
 

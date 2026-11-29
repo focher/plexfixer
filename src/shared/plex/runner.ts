@@ -52,7 +52,7 @@ import {
   uniquePath
 } from './output.js'
 import { outputProblem } from './verify.js'
-import { TaskQueue } from './queue.js'
+import { Gate, TaskQueue } from './queue.js'
 import { REFUSAL_REASON, inPlaceVerdict } from './inplace.js'
 import { matroskaPatchesFor, readMatroskaTracks } from './mkv-patch.js'
 import { explainProblem } from './naming.js'
@@ -102,6 +102,17 @@ export interface QueueBatch {
 
 export class RepairRunner {
   private readonly queue: TaskQueue
+  /**
+   * One copy back to a destination at a time, however many repairs run.
+   *
+   * The concurrency setting is about how many files are read and muxed at
+   * once, and several of those coexist well: they are mostly reading, and a
+   * share serves reads to several callers better than it serves one. The
+   * copy at the end is the opposite — all write, all to the same place — and
+   * two at once make a disk seek between two streams and a share split its
+   * upstream in half, so both land later than they would have done in turn.
+   */
+  private readonly copyGate = new Gate()
   private readonly jobs = new Map<string, Job>()
   private readonly batches = new Set<{ cancelled: boolean }>()
   /**
@@ -1343,20 +1354,74 @@ export class RepairRunner {
       if (scratch.directory) {
         this.setStage(id, 'staging')
         const total = probed.sizeBytes
-        const stageStarted = performance.now()
         const staging = this.jobs.get(id)
         if (staging) this.update({ ...staging, progress: { ...staging.progress, fraction: 0 } })
-        this.log(
-          id,
-          'info',
-          'Copying the finished file out of the scratch folder',
-          `from       ${temporaryPath}\nbeside     ${outputPath}`
-        )
-        temporaryPath = await stageForPromotion(writtenPath, outputPath, this.host, (copied) => {
-          const job = this.jobs.get(id)
-          if (!job || job.stage !== 'staging' || !total) return
-          this.update({ ...job, progress: { ...job.progress, fraction: Math.min(1, copied / total) } })
-        })
+
+        // Only one of these runs at a time. Whether this one had to wait for
+        // its turn decides what to do with the queue slot it is holding.
+        const waitStarted = performance.now()
+        let waitedItsTurn = false
+        if (this.copyGate.tryEnter()) {
+          // Nothing else is writing, so this job goes straight through — and
+          // from here on it only writes. Its slot is worth more to a file
+          // that still has to be read, which is what keeps as many reads
+          // running as Settings asks for while this copy goes on.
+          if (this.queue.releaseSlot(id)) {
+            this.log(
+              id,
+              'info',
+              'Started reading the next file while this one is copied back',
+              'The rest of this repair is a copy and two renames. It gave its place in the queue up for it, so ' +
+                'the number of files being read at once is the number Settings asks for, with this copy ' +
+                'alongside them rather than instead of one.'
+            )
+          }
+        } else {
+          waitedItsTurn = true
+          this.log(
+            id,
+            'info',
+            'Waiting for the copy ahead of this one to finish',
+            'One file is copied back at a time. Two at once make a disk seek between two streams and a share ' +
+              'split its upstream in half, and both finish later than they would have done in turn.\n\n' +
+              'Nothing is at risk while it waits: the repair is whole in the scratch folder and the original ' +
+              'is untouched.'
+          )
+          const waitingJob = this.jobs.get(id)
+          if (waitingJob) this.update({ ...waitingJob, message: 'waiting to copy back' })
+          if (!(await this.copyGate.enter(signal))) throw new Error('Cancelled while waiting to copy back')
+        }
+        // Recorded whenever there was a wait at all, however short. A
+        // threshold would hide the very case the measurement is for: a queue
+        // whose files each wait a little is a queue that is too wide for the
+        // link, and that only shows up when the small waits are counted.
+        if (waitedItsTurn) {
+          this.addPhase(id, 'copy-wait', performance.now() - waitStarted, {
+            note: 'another repair was copying to the destination'
+          })
+        }
+
+        const stageStarted = performance.now()
+        try {
+          const started = this.jobs.get(id)
+          if (started) this.update({ ...started, message: undefined })
+          this.log(
+            id,
+            'info',
+            'Copying the finished file out of the scratch folder',
+            `from       ${temporaryPath}\nbeside     ${outputPath}`
+          )
+          temporaryPath = await stageForPromotion(writtenPath, outputPath, this.host, (copied) => {
+            const job = this.jobs.get(id)
+            if (!job || job.stage !== 'staging' || !total) return
+            this.update({ ...job, progress: { ...job.progress, fraction: Math.min(1, copied / total) } })
+          })
+        } finally {
+          // Before the promotion, not after: what follows is two renames on
+          // one volume, and nothing is gained by making the next file wait
+          // through them.
+          this.copyGate.leave()
+        }
         this.claim(id, temporaryPath)
         const stageMs = performance.now() - stageStarted
         this.addPhase(id, 'stage', stageMs, {

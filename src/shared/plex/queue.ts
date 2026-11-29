@@ -12,9 +12,96 @@ export interface QueuedTask<T> {
   run: (signal: AbortSignal) => Promise<T>
 }
 
+/**
+ * A gate one caller passes through at a time.
+ *
+ * Written for the copy back out of the scratch folder. Several repairs read
+ * and mux at once quite happily — that is what the concurrency setting is
+ * for, and they are mostly reading. The copy at the end is all write, and to
+ * one destination: two of them at once make a disk seek between two streams
+ * and a share interleave two transfers, and both finish later than they would
+ * have done one after the other.
+ *
+ * Deliberately not a `TaskQueue` of one: there is no task to queue here, only
+ * a stretch of an existing one to keep others out of, and the caller needs to
+ * know whether it had to wait.
+ */
+export class Gate {
+  private held = false
+  private readonly waiting: (() => void)[] = []
+
+  /** Whether somebody is through the gate right now. */
+  get busy(): boolean {
+    return this.held
+  }
+
+  /** How many are waiting their turn. */
+  get waitingCount(): number {
+    return this.waiting.length
+  }
+
+  /**
+   * Take the gate if it is free this instant, without waiting.
+   *
+   * The answer is what the caller acts on: going through at once means
+   * nothing else is writing, which is the case where it is worth giving up a
+   * queue slot so something else can be read meanwhile.
+   */
+  tryEnter(): boolean {
+    if (this.held) return false
+    this.held = true
+    return true
+  }
+
+  /**
+   * Wait for the gate.
+   *
+   * Resolves true holding it, or false when the signal aborted first — in
+   * which case the gate was *not* taken and must not be left.
+   */
+  async enter(signal?: AbortSignal): Promise<boolean> {
+    if (this.tryEnter()) return true
+    if (signal?.aborted) return false
+
+    return new Promise<boolean>((resolve) => {
+      let settled = false
+      const take = (): void => {
+        if (settled) return
+        settled = true
+        signal?.removeEventListener('abort', abandon)
+        this.held = true
+        resolve(true)
+      }
+      const abandon = (): void => {
+        if (settled) return
+        settled = true
+        const at = this.waiting.indexOf(take)
+        if (at >= 0) this.waiting.splice(at, 1)
+        resolve(false)
+      }
+      this.waiting.push(take)
+      signal?.addEventListener('abort', abandon, { once: true })
+    })
+  }
+
+  /**
+   * Give the gate up, handing it straight to whoever is next.
+   *
+   * The handover is synchronous, so there is no moment between one caller
+   * leaving and the next holding it for a `tryEnter` to slip through.
+   */
+  leave(): void {
+    if (!this.held) return
+    this.held = false
+    this.waiting.shift()?.()
+  }
+}
+
 export class TaskQueue {
   private readonly pending: QueuedTask<unknown>[] = []
   private readonly controllers = new Map<string, AbortController>()
+  /** Running tasks that have given their slot up early; see `releaseSlot`. */
+  private readonly released = new Set<string>()
   private active = 0
   /** How many callers are currently keeping new tasks from starting. */
   private holds = 0
@@ -99,6 +186,29 @@ export class TaskQueue {
       this.report()
       this.pump()
     })
+  }
+
+  /**
+   * Let a running task give up its slot before it has finished.
+   *
+   * For the end of a repair written through a scratch folder: from the copy
+   * back onwards the job only writes, and only one of those may run at a
+   * time anyway. Holding a slot through it would mean a queue set to two
+   * files at once was reading one file, not two, for as long as the copy
+   * took. The task goes on running — it can still be cancelled — but the
+   * queue is free to start another in its place.
+   *
+   * Returns false for a task that is not running, or has already given its
+   * slot up, so the caller can tell whether it actually changed anything.
+   */
+  releaseSlot(id: string): boolean {
+    if (!this.controllers.has(id) || this.released.has(id)) return false
+    this.released.add(id)
+    this.active--
+    trace('queue', `gave up its slot (${this.active} of ${this.concurrency} now running)`, { ref: id })
+    this.report()
+    this.pump()
+    return true
   }
 
   /** Cancel a queued or running task by id. */
@@ -202,7 +312,9 @@ export class TaskQueue {
         })
         .finally(() => {
           this.controllers.delete(task.id)
-          this.active--
+          // A task that gave its slot up has already been counted out; taking
+          // it off again would let the queue run more than it is set to.
+          if (!this.released.delete(task.id)) this.active--
           trace('queue', 'finished', { ref: task.id, ms: Date.now() - startedAt })
           this.report()
           this.pump()

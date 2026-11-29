@@ -879,6 +879,8 @@ export type JobPhase =
   | 'finalise'
   /** Re-probing the output to confirm it is what was asked for. */
   | 'verify'
+  /** Waiting for another repair's copy to the destination to finish. */
+  | 'copy-wait'
   /** Copying the finished file out of the scratch folder to the destination's volume. */
   | 'stage'
   /** Backing up the original and moving the output into place. */

@@ -101,6 +101,80 @@ async function repairWith(
 
 const logText = (job: Job): string => job.log.map((entry) => `${entry.text}\n${entry.detail ?? ''}`).join('\n')
 
+/**
+ * Several repairs at once, with the copy back instrumented.
+ *
+ * Records how many copies ever ran at the same time, and how many other jobs
+ * were muxing while one was copying — the two halves of "one write at a time,
+ * as many reads as Settings asks for".
+ */
+/** The stages where a job is reading and checking a file, rather than writing one. */
+const READING: (Job['stage'] | undefined)[] = ['planning', 'copying', 'finalising', 'verifying']
+
+async function repairAll(
+  sources: string[],
+  settings: AppSettings,
+  scratch: string
+): Promise<{
+  jobs: Job[]
+  copiesAtOnce: number
+  runningDuringACopy: number
+  readingDuringACopy: number
+  filesInScratch: number
+}> {
+  const base = hostWithSeparateVolumes(scratch)
+  let copying = 0
+  let copiesAtOnce = 0
+  let runningDuringACopy = 0
+  let readingDuringACopy = 0
+  let filesInScratch = 0
+  let runner: RepairRunner | undefined
+
+  const sample = async (): Promise<void> => {
+    const running = (runner?.list() ?? []).filter((job) => job.state === 'running')
+    runningDuringACopy = Math.max(runningDuringACopy, running.length)
+    readingDuringACopy = Math.max(readingDuringACopy, running.filter((job) => READING.includes(job.stage)).length)
+    filesInScratch = Math.max(filesInScratch, (await readdir(scratch)).length)
+  }
+
+  const host = {
+    ...base,
+    copyFile: async (from: string, to: string) => {
+      copying++
+      copiesAtOnce = Math.max(copiesAtOnce, copying)
+      try {
+        // Long enough that another repair gets through a whole read while
+        // this one runs, which is the situation being tested.
+        await sample()
+        for (let waited = 0; waited < 400; waited += 25) {
+          await new Promise((resolve) => setTimeout(resolve, 25))
+          await sample()
+        }
+        await localHost().copyFile(from, to)
+      } finally {
+        copying--
+      }
+    }
+  } as unknown as RepairHost
+
+  const done = new Map<string, Job>()
+  runner = new RepairRunner({ ffmpegPath: FFMPEG!, ffprobePath: FFPROBE! }, settings.concurrency, (job) => {
+    if (job.state === 'done' || job.state === 'failed' || job.state === 'skipped') done.set(job.id, job)
+  }, host)
+
+  const release = runner.beginBatch()
+  for (const source of sources) {
+    const probed = await probeFile(source, { ffprobePath: FFPROBE!, host: localHost() })
+    runner.enqueue({ result: analyzeFile(probed, settings), settings, mode: 'safe-remux' })
+  }
+  release.finish()
+
+  for (let waited = 0; done.size < sources.length && waited < 120_000; waited += 50) {
+    await new Promise((resolve) => setTimeout(resolve, 50))
+  }
+  return { jobs: [...done.values()], copiesAtOnce, runningDuringACopy, readingDuringACopy, filesInScratch }
+}
+
 describe.runIf(enabled)('repairing through a scratch folder', () => {
   it('writes there, copies back, and only then replaces the original', { timeout: 90_000 }, async () => {
     const library = join(dir, 'library-a')
@@ -247,5 +321,155 @@ describe.runIf(enabled)('repairing through a scratch folder', () => {
     expect((await readdir(scratch)).sort()).toEqual(
       ['.plexfixer-bbbbbbbbbbbb-0fedcba-Busy.mkv', 'holiday.mkv'].sort()
     )
+  })
+})
+
+describe.runIf(enabled)('several repairs sharing one destination', () => {
+  /*
+   * The arrangement this is all for: the reads run as wide as Settings says,
+   * and the writes go one at a time. Two copies at once make a disk seek
+   * between two streams and a share split its upstream in half, and both
+   * land later than they would have done in turn.
+   */
+  it('copies one file at a time while the rest go on being read', { timeout: 120_000 }, async () => {
+    const library = join(dir, 'library-e')
+    const scratch = join(dir, 'scratch-e')
+    await mkdir(scratch, { recursive: true })
+    // More files than the backlog may ever hold, so that a backlog which did
+    // grow would be visible rather than merely possible.
+    const sources = []
+    for (const name of ['One', 'Two', 'Three', 'Four', 'Five', 'Six']) {
+      sources.push(await film(join(library, `${name}.mp4`)))
+    }
+
+    const { jobs, copiesAtOnce, runningDuringACopy, readingDuringACopy, filesInScratch } = await repairAll(
+      sources,
+      { ...DEFAULT_SETTINGS, preferredAudioLanguage: 'eng', scratchDirectory: scratch, concurrency: 2 },
+      scratch
+    )
+
+    expect(jobs).toHaveLength(6)
+    expect(jobs.every((job) => job.state === 'done')).toBe(true)
+
+    // One write at a time, whatever the queue is set to.
+    expect(copiesAtOnce).toBe(1)
+
+    // And a copy does not cost the queue a slot: the job doing it gave its
+    // place up, so a third was started although the setting says two.
+    expect(runningDuringACopy).toBeGreaterThan(2)
+
+    // That third job really was reading a file while this one was written,
+    // which is the whole arrangement: reads wide, writes one at a time.
+    expect(readingDuringACopy).toBeGreaterThanOrEqual(1)
+
+    /*
+     * And the bound that keeps the scratch disk from filling. A job only
+     * gives its slot up when it goes straight through the gate, and only one
+     * can hold that, so at most one extra job exists beyond the queue's
+     * limit — three films' worth of scratch at a setting of two, however
+     * many files are queued, rather than a backlog that grows for as long as
+     * reading outruns writing.
+     */
+    expect(filesInScratch).toBeLessThanOrEqual(3)
+    expect(filesInScratch).toBeGreaterThan(0)
+
+    const text = jobs.map(logText).join('\n')
+    expect(text).toContain('Started reading the next file while this one is copied back')
+    expect(text).toContain('Waiting for the copy ahead of this one to finish')
+
+    // Every film was repaired, and nothing was left in the scratch folder.
+    for (const source of sources) {
+      const after = await probeFile(source, { ffprobePath: FFPROBE!, host: localHost() })
+      expect(after.streams.some((stream) => stream.kind === 'video')).toBe(true)
+    }
+    expect(await readdir(scratch)).toEqual([])
+  })
+
+  /*
+   * A job cancelled while it waits must let go of the queue cleanly. Were the
+   * gate handed to a job that has gone, nothing would ever write again — the
+   * whole queue would sit at "copying back" for ever.
+   */
+  it('lets a job waiting its turn be cancelled without wedging the next one', { timeout: 120_000 }, async () => {
+    const library = join(dir, 'library-g')
+    const scratch = join(dir, 'scratch-g')
+    await mkdir(scratch, { recursive: true })
+    const sources = []
+    for (const name of ['One.mp4', 'Two.mp4', 'Three.mp4']) sources.push(await film(join(library, name)))
+
+    const base = hostWithSeparateVolumes(scratch)
+    const host = {
+      ...base,
+      copyFile: async (from: string, to: string) => {
+        await new Promise((resolve) => setTimeout(resolve, 1500))
+        await localHost().copyFile(from, to)
+      }
+    } as unknown as RepairHost
+
+    const settings = {
+      ...DEFAULT_SETTINGS,
+      preferredAudioLanguage: 'eng',
+      scratchDirectory: scratch,
+      concurrency: 3
+    }
+    const seen = new Map<string, Job>()
+    const runner = new RepairRunner({ ffmpegPath: FFMPEG!, ffprobePath: FFPROBE! }, 3, (job) => {
+      seen.set(job.id, job)
+    }, host)
+
+    const release = runner.beginBatch()
+    for (const source of sources) {
+      const probed = await probeFile(source, { ffprobePath: FFPROBE!, host: localHost() })
+      runner.enqueue({ result: analyzeFile(probed, settings), settings, mode: 'safe-remux' })
+    }
+    release.finish()
+
+    // Cancel one of the jobs that is queued behind the copy in progress.
+    let waiting: Job | undefined
+    for (let waited = 0; !waiting && waited < 30_000; waited += 25) {
+      await new Promise((resolve) => setTimeout(resolve, 25))
+      waiting = [...seen.values()].find(
+        (job) =>
+          job.state === 'running' &&
+          job.log.some((entry) => entry.text === 'Waiting for the copy ahead of this one to finish')
+      )
+    }
+    expect(waiting).toBeTruthy()
+    expect(runner.cancel(waiting!.id)).toBe(true)
+
+    const settled = (): Job[] =>
+      [...seen.values()].filter((job) => ['done', 'failed', 'cancelled', 'skipped'].includes(job.state))
+    for (let waited = 0; settled().length < 3 && waited < 60_000; waited += 50) {
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    }
+
+    const finished = settled()
+    expect(finished).toHaveLength(3)
+    expect(finished.find((job) => job.id === waiting!.id)?.state).toBe('cancelled')
+    // The gate went to the next in line rather than to the job that has gone.
+    expect(finished.filter((job) => job.state === 'done')).toHaveLength(2)
+    expect(await readdir(scratch)).toEqual([])
+  })
+
+  it('records the wait as its own phase, so it is not read as a slow copy', { timeout: 120_000 }, async () => {
+    const library = join(dir, 'library-f')
+    const scratch = join(dir, 'scratch-f')
+    await mkdir(scratch, { recursive: true })
+    const sources = []
+    for (const name of ['One.mp4', 'Two.mp4']) sources.push(await film(join(library, name)))
+
+    const { jobs } = await repairAll(
+      sources,
+      { ...DEFAULT_SETTINGS, preferredAudioLanguage: 'eng', scratchDirectory: scratch, concurrency: 2 },
+      scratch
+    )
+
+    const waited = jobs.find((job) => job.metrics?.phases.some((phase) => phase.phase === 'copy-wait'))
+    expect(waited).toBeTruthy()
+    const phase = waited?.metrics?.phases.find((entry) => entry.phase === 'copy-wait')
+    expect(phase?.ms).toBeGreaterThan(0)
+    // The copy itself is measured separately, so neither is blamed for the
+    // other: a job that waited ten minutes did not copy for ten minutes.
+    expect(waited?.metrics?.phases.some((entry) => entry.phase === 'stage')).toBe(true)
   })
 })
