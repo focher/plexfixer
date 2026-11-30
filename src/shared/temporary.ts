@@ -18,13 +18,8 @@
  * its own leftovers: a crashed repair left a full-size copy of a film that
  * nothing would ever sweep, and that the next scan read as a library file.
  * Both forms are matched, so a leftover from an older build is still known.
- *
- * The same reasoning covers the old product name. Nothing writes
- * `.plexfixer-` any more, but a library repaired before the rename may still
- * hold one, and a name this does not match is a name the scan hands back as a
- * film to repair.
  */
-const TEMPORARY_NAME = /^\.(?:videofilefixer|plexfixer)-(?:[0-9a-f]{12}|\d+)-./
+const TEMPORARY_NAME = /^\.videofilefixer-(?:[0-9a-f]{12}|\d+)-./
 
 /** A repair writes continuously, so a file this recently changed may still be in use. */
 export const TEMPORARY_QUIET_MS = 10 * 60 * 1000

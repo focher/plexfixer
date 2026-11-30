@@ -34,6 +34,45 @@ export interface ReleaseNote {
 /** Newest first. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '0.4.0',
+    headline: 'The app is now called Video File Fixer, and a repair written to a temp folder lands under the film\u2019s own name.',
+    changes: [
+      {
+        title: 'A new name, and a fresh start for settings',
+        body:
+          'Everything it keeps \u2014 your scan folders, the rest of Settings, any Whisper model you downloaded '
+          + 'and every saved SSH host key \u2014 lives in a folder named after the app. Renaming the app means a '
+          + 'new folder, so this version opens as a new install would. Point it at your library again and '
+          + 'download any model you use. The old folder is left alone, and the previous version still starts '
+          + 'with everything in it.'
+      },
+      {
+        title: 'Older backup folders are no longer skipped',
+        body:
+          'Backups used to go into a hidden folder named after the old app, and a scan stepped over it. This '
+          + 'version only knows the new name, so a library repaired before today will have those old folders '
+          + 'walked and every original inside one listed as a film to repair. Rename each one to '
+          + '.videofilefixer-backups, or delete the ones you no longer want, and they go back to being skipped.'
+      },
+      {
+        title: 'The repair is copied straight onto the film\u2019s own name',
+        body:
+          'With a temp folder set, the finished file used to be copied next to the film under a temporary name '
+          + 'and then renamed. Now the original is moved into the backup folder first and the repair is copied '
+          + 'directly to where it was, under its own name \u2014 one pass over the link instead of two. If the '
+          + 'copy does not finish, the half-written file is removed and the original goes straight back.'
+      },
+      {
+        title: 'A copy back no longer fails on permissions',
+        body:
+          'Copying out of the temp folder also tried to carry the file\u2019s permissions, access lists and '
+          + 'extended attributes across. A share, or any disk that is not APFS, refuses those \u2014 and the copy '
+          + 'then failed with \u201cOperation not permitted\u201d after writing every byte. Only the bytes are '
+          + 'copied now, and the new file takes the permissions its folder gives anything else.'
+      }
+    ]
+  },
+  {
     version: '0.3.13',
     headline: 'With a temp folder set, files are read several at a time and written back one at a time.',
     changes: [

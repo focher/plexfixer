@@ -35,10 +35,6 @@ const SKIP_DIRECTORIES: &[&str] = &[
     "$RECYCLE.BIN",
     "System Volume Information",
     ".videofilefixer-backups",
-    // The name backups were kept under before the rename. Nothing writes it
-    // any more, but a library that has been repaired before is full of them,
-    // and walking one would list every original in it as a film to repair.
-    ".plexfixer-backups",
 ];
 
 const DEFAULT_MAX_DEPTH: usize = 24;
@@ -521,7 +517,6 @@ mod tests {
         ));
         std::fs::create_dir_all(root.join("Movies")).unwrap();
         std::fs::create_dir_all(root.join(".videofilefixer-backups")).unwrap();
-        std::fs::create_dir_all(root.join(".plexfixer-backups")).unwrap();
         std::fs::create_dir_all(root.join("@eaDir")).unwrap();
 
         std::fs::write(root.join("Top.mkv"), b"x").unwrap();
@@ -529,7 +524,6 @@ mod tests {
         std::fs::write(root.join("Movies/notes.txt"), b"x").unwrap();
         std::fs::write(root.join("Movies/._Alien.m4v"), b"x").unwrap();
         std::fs::write(root.join(".videofilefixer-backups/Old.mkv"), b"x").unwrap();
-        std::fs::write(root.join(".plexfixer-backups/Older.mkv"), b"x").unwrap();
         std::fs::write(root.join("@eaDir/Thumb.mkv"), b"x").unwrap();
         root
     }
@@ -574,9 +568,6 @@ mod tests {
         let found = walk_of(&root, true);
         assert!(!found.iter().any(|name| name.contains(".videofilefixer-backups")));
         assert!(!found.iter().any(|name| name.contains("@eaDir")));
-        // Libraries repaired before the rename are full of the old folder.
-        // Walking one would offer every original in it as a film to repair.
-        assert!(!found.iter().any(|name| name.contains(".plexfixer-backups")));
     }
 
     #[test]

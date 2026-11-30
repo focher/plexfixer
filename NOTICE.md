@@ -115,13 +115,9 @@ it, and ffmpeg moves the index instead.
 
 Version **0.1.1** shipped a macOS arm64 FFmpeg configured `--enable-gpl
 --enable-nonfree`, taken from `eugeneware/ffmpeg-static` `b6.1.1`. A nonfree
-build may be used but **not redistributed**, so `PlexFixer-0.1.1-arm64.dmg` and
-`PlexFixer-0.1.1-arm64-mac.zip` should not be distributed further. The x64
+build may be used but **not redistributed**, so the macOS arm64 DMG and the
+macOS arm64 zip published with 0.1.1 should not be distributed further. The x64
 artifacts from that release are unaffected.
-
-Those two files carry the name the project shipped under at the time; this is
-the same program, renamed to Video File Fixer after 0.3.13. The names are left
-as they were published so that a copy in hand can still be recognised.
 
 0.1.2 replaces both macOS architectures with the GPL builds listed above and
 carries no nonfree code.
