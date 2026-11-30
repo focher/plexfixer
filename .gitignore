@@ -24,8 +24,8 @@ resources/bin/**
 .vite/
 stats.html
 
-# Per-machine Claude Code permissions (settings.json is shared, .local is not)
-.claude/settings.local.json
+# Local editor and agent tooling config; per-machine, never shared.
+.claude/
 
 # Screenshots taken for a UI review; not part of the build.
 ui-review/
