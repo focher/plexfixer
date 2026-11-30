@@ -15,6 +15,7 @@ import type {
 import { withQueuedOrder } from '@shared/jobs.js'
 import { resolveMode } from '@shared/mode.js'
 import { newId } from '@shared/ids.js'
+import { isLatest, newLedger, noteWrite, reconcile } from '@shared/settings-writes.js'
 import { DEFAULT_SORT, nextSort, sortResults, type SortState } from '@shared/sort.js'
 import ResultsTable from './components/ResultsTable.js'
 import FileDetail from './components/FileDetail.js'
@@ -498,11 +499,40 @@ export default function App(): React.JSX.Element {
     }, delay)
   }, [])
 
+  /** Settings are saved as they are typed; see `@shared/settings-writes`. */
+  const settingWrites = useRef(newLedger())
+
   const updateSettings = useCallback(
     async (patch: Partial<AppSettings>) => {
+      // On screen first, then to the store.
+      //
+      // Every field in Settings is controlled by this state, so its value has
+      // to change in the same tick as the keystroke that caused it. Waiting
+      // for the write to come back left the value a round trip behind what had
+      // just been typed, and React puts the value it holds back onto the
+      // element — which in a text box moves the caret to the end. Typing into
+      // the middle of a URL or a path jumped to the end on every character.
+      const write = noteWrite(settingWrites.current, patch)
+      setSettings((previous) => (previous ? { ...previous, ...patch } : previous))
+
       // Verdicts are recomputed from the stored probes against the new settings
       // (see `results`), so nothing needs re-scanning.
-      setSettings(await window.videofilefixer.settings.update(patch))
+      let stored: AppSettings
+      try {
+        stored = await window.videofilefixer.settings.update(patch)
+      } catch (error) {
+        // The screen is showing something that was never saved. Put back what
+        // the store actually holds — unless a later keystroke is already on
+        // its way, which will answer for itself.
+        if (isLatest(settingWrites.current, write)) {
+          const saved = await window.videofilefixer.settings.get().catch(() => undefined)
+          if (saved) setSettings(saved)
+        }
+        throw error
+      }
+      setSettings((previous) =>
+        previous ? reconcile(settingWrites.current, previous, stored, write) : stored
+      )
       // Anything that changes *which* ffmpeg runs, or where, means the
       // environment on screen is about to be wrong.
       const typedKeys = [
