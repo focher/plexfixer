@@ -739,23 +739,40 @@ pub async fn host_rename(from: String, to: String) -> Result<(), String> {
 /// A repair written into a scratch folder is deliberately on the wrong
 /// volume, so bringing it back to the library costs every byte. The flush at
 /// the end is the point of doing this here rather than shelling out to `cp`:
-/// the caller moves the original aside straight afterwards, and a copy still
-/// sitting in the page cache is not yet a file that survives a power cut.
+/// the destination takes the original's name, and a copy still sitting in the
+/// page cache is not yet a file that survives a power cut.
+///
+/// The bytes are streamed rather than handed to `std::fs::copy`, which on
+/// macOS is `fcopyfile` with `COPYFILE_ALL` — data *and* permissions, ACLs,
+/// extended attributes and flags. A library on a share or on anything that is
+/// not APFS refuses most of that, and the copy then fails with "Operation not
+/// permitted" having already written every byte. None of that metadata is
+/// wanted here anyway: what belongs on the new file is what the library
+/// folder gives a new file, not what the scratch disk gave a temporary.
 ///
 /// A failed copy leaves the partial destination behind for the caller to
-/// remove — which it does, before it touches the original.
+/// remove — which it does, before it puts the original back.
 #[tauri::command]
 pub async fn host_copy_file(from: String, to: String) -> Result<(), String> {
-    tokio::fs::copy(&from, &to)
+    use tokio::io::AsyncWriteExt;
+
+    let mut source = tokio::fs::File::open(&from)
+        .await
+        .map_err(|e| format!("could not open {from} to copy it: {e}"))?;
+    let mut destination = tokio::fs::File::create(&to)
+        .await
+        .map_err(|e| format!("could not create {to}: {e}"))?;
+
+    tokio::io::copy(&mut source, &mut destination)
         .await
         .map_err(|e| format!("could not copy {from} to {to}: {e}"))?;
 
-    let file = tokio::fs::OpenOptions::new()
-        .write(true)
-        .open(&to)
+    destination
+        .flush()
         .await
-        .map_err(|e| format!("could not reopen {to} to flush it: {e}"))?;
-    file.sync_all()
+        .map_err(|e| format!("could not flush {to}: {e}"))?;
+    destination
+        .sync_all()
         .await
         .map_err(|e| format!("could not flush {to}: {e}"))?;
     Ok(())
