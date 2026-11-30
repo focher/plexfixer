@@ -46,7 +46,7 @@ export const STAGE_DETAIL: Record<JobStage, string> = {
   copying: 'Copying the file — with ffmpeg, or qt-faststart when only the index moves',
   finalising: 'Moving the MP4 index to the front — a second pass over the whole file',
   verifying: 'Re-probing the output to confirm it has the streams it should',
-  staging: 'Copying the finished file out of the scratch folder, beside where it is going',
+  staging: 'Copying the finished file out of the scratch folder, onto the name it will keep',
   promoting: 'Backing up the original and moving the repaired file into place',
   subtitles: 'Checking subtitle timing',
   'dolby-vision': 'Rewriting the Dolby Vision stream as single-layer profile 8.1',

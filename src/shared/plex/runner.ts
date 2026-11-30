@@ -43,13 +43,14 @@ import {
   chooseScratch,
   cloneToBackup,
   discardTemporary,
+  promoteFromScratch,
   promoteOutput,
   redirectOutput,
   resolveOutput,
   scratchPathFor,
-  stageForPromotion,
   temporaryPathFor,
-  uniquePath
+  uniquePath,
+  type Promoted
 } from './output.js'
 import { outputProblem } from './verify.js'
 import { Gate, TaskQueue } from './queue.js'
@@ -1214,7 +1215,7 @@ export class RepairRunner {
 
     // Where this repair writes. Beside the destination unless a scratch
     // folder was set and is worth using, in which case the finished file is
-    // copied back afterwards — see `stageForPromotion`. Decided here because
+    // copied back afterwards — see `promoteFromScratch`. Decided here because
     // the Dolby Vision conversion below writes a working file too, and it is
     // the size of the film's video track.
     const scratch = await chooseScratch(outputPath, settings, this.host)
@@ -1289,7 +1290,8 @@ export class RepairRunner {
         `Writing into the scratch folder first: ${scratch.directory}`,
         'ffmpeg writes thousands of small blocks, which is the slowest way to use a network share. Writing ' +
           'here instead puts the finished file on a fast disk, and the share then takes one sequential copy ' +
-          'of a file that is already whole.\n\nThe original is not touched until that copy is verified.'
+          'of a file that is already whole.\n\nThe original is moved aside first, and is put straight back ' +
+          'under its own name if the copy does not finish.'
       )
     } else if (settings.scratchDirectory.trim().length > 0 && scratch.refusal && scratch.refusal !== 'off') {
       this.log(id, 'info', 'The scratch folder was not used for this repair', SCRATCH_REFUSAL[scratch.refusal])
@@ -1348,9 +1350,9 @@ export class RepairRunner {
       if (problem) throw new Error(problem)
 
       // Bring it back from the scratch folder, if that is where it was
-      // written. Nothing the original depends on has happened yet: it is
-      // still where it was, and a copy that fails takes only its own
-      // half-written destination with it.
+      // written. Nothing the original depends on has happened yet, and a copy
+      // that fails puts the original back under its own name.
+      let scratchPromotion: Promoted | undefined
       if (scratch.directory) {
         this.setStage(id, 'staging')
         const total = probed.sizeBytes
@@ -1371,7 +1373,7 @@ export class RepairRunner {
               id,
               'info',
               'Started reading the next file while this one is copied back',
-              'The rest of this repair is a copy and two renames. It gave its place in the queue up for it, so ' +
+              'The rest of this repair is one rename and one copy. It gave its place in the queue up for it, so ' +
                 'the number of files being read at once is the number Settings asks for, with this copy ' +
                 'alongside them rather than instead of one.'
             )
@@ -1408,21 +1410,27 @@ export class RepairRunner {
           this.log(
             id,
             'info',
-            'Copying the finished file out of the scratch folder',
-            `from       ${temporaryPath}\nbeside     ${outputPath}`
+            'Moving the original aside, then copying the repair into its place',
+            `from       ${writtenPath}\ninto       ${outputPath}`
           )
-          temporaryPath = await stageForPromotion(writtenPath, outputPath, this.host, (copied) => {
-            const job = this.jobs.get(id)
-            if (!job || job.stage !== 'staging' || !total) return
-            this.update({ ...job, progress: { ...job.progress, fraction: Math.min(1, copied / total) } })
-          })
+          // The copy *is* the promotion. It writes straight to the name the
+          // file will keep, so there is one pass over the link and no
+          // second file beside the destination to rename afterwards.
+          scratchPromotion = await promoteFromScratch(
+            writtenPath,
+            outputPath,
+            result.file.path,
+            settings,
+            this.host,
+            (copied) => {
+              const job = this.jobs.get(id)
+              if (!job || job.stage !== 'staging' || !total) return
+              this.update({ ...job, progress: { ...job.progress, fraction: Math.min(1, copied / total) } })
+            }
+          )
         } finally {
-          // Before the promotion, not after: what follows is two renames on
-          // one volume, and nothing is gained by making the next file wait
-          // through them.
           this.copyGate.leave()
         }
-        this.claim(id, temporaryPath)
         const stageMs = performance.now() - stageStarted
         this.addPhase(id, 'stage', stageMs, {
           bytes: total,
@@ -1433,19 +1441,16 @@ export class RepairRunner {
           id,
           'info',
           rate ? `Copied it back at about ${rate} MB/s` : 'Copied it back',
-          'The original has not been touched. What follows is a rename on one volume.'
+          "It went straight to the original's own name. The original was moved aside first, and goes back " +
+            'under that name if the copy does not finish.'
         )
       }
 
       this.setStage(id, 'promoting')
       const promoteStarted = performance.now()
-      const { finalPath, backupPath, originalLeft } = await promoteOutput(
-        temporaryPath,
-        outputPath,
-        result.file.path,
-        settings,
-        this.host
-      )
+      const { finalPath, backupPath, originalLeft } =
+        scratchPromotion ??
+        (await promoteOutput(temporaryPath, outputPath, result.file.path, settings, this.host))
       promotedTo = finalPath
       if (backupPath) this.noteBackup(backupPath, result.file.path)
       if (settings.outputPlacement === 'in-place' && finalPath !== outputPath) {

@@ -290,31 +290,25 @@ async function nearestExisting(directory: string, host: RepairHost): Promise<str
 }
 
 /**
- * Bring a finished file from the scratch folder to the destination's volume,
- * so that putting it in place is a rename.
+ * Copy a finished file out of the scratch folder onto the destination it will
+ * keep, with progress.
  *
  * This is the copy the scratch folder trades for: ffmpeg's many small writes
  * across a share become one sequential copy of a file that is already whole.
- * Nothing the original depends on happens here — it is still where it was,
- * untouched, and a copy that fails takes only its own half-written
- * destination with it.
- *
- * Returns the path to promote, which is the path it was given when no scratch
- * folder was used.
+ * A copy that fails, or that arrives short, takes its own half-written
+ * destination with it and leaves everything else alone — so the caller can
+ * put back whatever it moved.
  */
-export async function stageForPromotion(
+async function copyOnto(
   writtenPath: string,
-  outputPath: string,
+  destination: string,
   host: RepairHost,
   onProgress?: (copiedBytes: number) => void
-): Promise<string> {
-  const beside = temporaryPathFor(outputPath, host)
-  if (writtenPath === beside) return writtenPath
-
+): Promise<void> {
   const written = await host.stat(writtenPath)
   if (!written) throw new Error(`The repaired file is not at ${writtenPath}`)
 
-  await host.mkdirp(host.paths.dirname(beside))
+  await host.mkdirp(host.paths.dirname(destination))
 
   // A copy of a film across a slow link is minutes with nothing to show for
   // it, and a bar that does not move is indistinguishable from a repair that
@@ -330,18 +324,18 @@ export async function stageForPromotion(
         for (;;) {
           const tick = new Promise<'tick'>((resolve) => setTimeout(() => resolve('tick'), 1000))
           if ((await Promise.race([stopped, tick])) === 'stop') return
-          const growing = await host.stat(beside).catch(() => undefined)
+          const growing = await host.stat(destination).catch(() => undefined)
           if (growing) onProgress(growing.sizeBytes)
         }
       })()
     : undefined
 
   try {
-    await host.copyFile(writtenPath, beside)
+    await host.copyFile(writtenPath, destination)
   } catch (error) {
     stop()
     await watch
-    await discardTemporary(beside, host)
+    await discardTemporary(destination, host)
     throw error
   } finally {
     stop()
@@ -349,21 +343,15 @@ export async function stageForPromotion(
   }
 
   // The one thing a copy can get wrong without saying so. A short file here
-  // would be promoted over the original, and the original is about to be
-  // moved aside: checking costs one stat and is the last chance to refuse.
-  const copied = await host.stat(beside)
+  // is standing where the original stood, so checking costs one stat and is
+  // the last chance to refuse before the original is let go of.
+  const copied = await host.stat(destination)
   if (!copied || copied.sizeBytes !== written.sizeBytes) {
-    await discardTemporary(beside, host)
+    await discardTemporary(destination, host)
     throw new Error(
-      `The copy out of the scratch folder came up short: ${copied?.sizeBytes ?? 0} bytes of ${written.sizeBytes}. ` +
-        'The original was not touched.'
+      `The copy out of the scratch folder came up short: ${copied?.sizeBytes ?? 0} bytes of ${written.sizeBytes}.`
     )
   }
-
-  // Only once the copy is known good. A scratch file left behind is swept
-  // later; one deleted early is a repair thrown away.
-  await discardTemporary(writtenPath, host)
-  return beside
 }
 
 /** Append " (2)", " (3)" … until the path is free. */
@@ -535,6 +523,115 @@ export async function promoteOutput(
   } catch (error) {
     return { finalPath, originalLeft: error instanceof Error ? error.message : String(error) }
   }
+}
+
+/**
+ * Move a file out of its own name, so that a copy can be given that name.
+ *
+ * Used when backups are off and there is therefore no backup folder to move
+ * the original into. It still moves rather than being written over: the copy
+ * that follows may fail, and this is the only way back.
+ */
+async function moveAside(sourcePath: string, host: RepairHost): Promise<string> {
+  const aside = await uniquePath(temporaryPathFor(sourcePath, host), host)
+  await host.rename(sourcePath, aside)
+  return aside
+}
+
+/**
+ * Promote a file written in a scratch folder, by copying it to the name it
+ * will keep.
+ *
+ * The order is the one the scratch folder exists for: **the original moves
+ * first, and the repaired file is copied straight to the original's own path
+ * and name.** There is no intermediate copy beside the destination to rename
+ * afterwards — the copy is the promotion. One pass over the link, one file
+ * written, and the name that appears on the share is the real one from the
+ * first byte.
+ *
+ * Nothing is written over. The original is moved out of the way first — into
+ * the backup folder when backups are kept, and to a temporary name beside it
+ * when they are not, which is deleted once the copy is known good. Either
+ * way there is a way back, and a copy that fails takes its own half-written
+ * destination with it and puts the original back under its own name.
+ *
+ * Where the destination name is free — a different container, or an output
+ * folder — nothing has to move at all, and the original is dealt with after
+ * the copy has arrived whole.
+ */
+export async function promoteFromScratch(
+  writtenPath: string,
+  outputPath: string,
+  sourcePath: string,
+  settings: AppSettings,
+  host: RepairHost,
+  onProgress?: (copiedBytes: number) => void
+): Promise<Promoted> {
+  await host.mkdirp(host.paths.dirname(outputPath))
+
+  // The destination is somewhere else entirely; the original is not involved.
+  if (settings.outputPlacement !== 'in-place') {
+    const finalPath = await uniquePath(outputPath, host)
+    await copyOnto(writtenPath, finalPath, host, onProgress)
+    await discardTemporary(writtenPath, host)
+    return { finalPath }
+  }
+
+  // A different container, so the repaired file has a name of its own and
+  // nothing has to move before it lands.
+  if (outputPath !== sourcePath) {
+    const finalPath = await uniquePath(outputPath, host)
+    await copyOnto(writtenPath, finalPath, host, onProgress)
+    await discardTemporary(writtenPath, host)
+    try {
+      if (settings.keepBackups) {
+        return { finalPath, backupPath: await backupOriginal(sourcePath, settings, host) }
+      }
+      if (await host.exists(sourcePath)) await host.remove(sourcePath)
+      return { finalPath }
+    } catch (error) {
+      return { finalPath, originalLeft: error instanceof Error ? error.message : String(error) }
+    }
+  }
+
+  // Replacing the original under its own name: both cannot hold it, so the
+  // original goes first — a rename on one volume, which is instant.
+  const aside = settings.keepBackups
+    ? await backupOriginal(sourcePath, settings, host)
+    : await moveAside(sourcePath, host)
+  if (!aside) throw new Error(`Could not move ${sourcePath} aside`)
+
+  try {
+    await copyOnto(writtenPath, outputPath, host, onProgress)
+  } catch (error) {
+    try {
+      await host.rename(aside, sourcePath)
+    } catch {
+      const reason = error instanceof Error ? error.message : String(error)
+      throw new PromoteError(
+        `The repaired file could not be copied into place (${reason}), and the original could not be put back. ` +
+          `Nothing was deleted: the original is at ${aside} and the repaired file is at ${writtenPath}.`,
+        writtenPath,
+        aside
+      )
+    }
+    // The backup folder may have been created just now for nothing.
+    if (settings.keepBackups) {
+      await host.removeEmptyDirectory(host.paths.dirname(aside)).catch(() => undefined)
+    }
+    throw error
+  }
+
+  // Only once the copy is known good. A scratch file left behind is swept
+  // later; one deleted early is a repair thrown away.
+  await discardTemporary(writtenPath, host)
+
+  if (!settings.keepBackups) {
+    // The copy beside the original was only ever the way back.
+    await discardTemporary(aside, host)
+    return { finalPath: outputPath }
+  }
+  return { finalPath: outputPath, backupPath: aside }
 }
 
 /** Remove a partially written temporary file; failures here are not fatal. */

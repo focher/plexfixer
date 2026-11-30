@@ -24,9 +24,9 @@ import { runFfmpeg } from '../plex/ffmpeg-run.js'
 import {
   chooseScratch,
   discardTemporary,
+  promoteFromScratch,
   promoteOutput,
   scratchPathFor,
-  stageForPromotion,
   temporaryPathFor
 } from '../plex/output.js'
 import { listenForSpeech } from './audio.js'
@@ -686,9 +686,12 @@ export async function writeSubtitleTracks(
       return { problem: 'ffmpeg finished but wrote nothing, so the film was left alone.' }
     }
 
+    // Out of the scratch folder, the copy is the promotion: the film moves
+    // aside first and this writes straight to its name.
     if (scratch.directory) {
-      report({ step: 'Copying it back beside the film' })
-      temporary = await stageForPromotion(temporary, mediaPath, host)
+      report({ step: 'Copying it back over the film' })
+      const promoted = await promoteFromScratch(temporary, mediaPath, mediaPath, shop.settings, host)
+      return { path: promoted.finalPath }
     }
 
     report({ step: 'Putting it in place' })

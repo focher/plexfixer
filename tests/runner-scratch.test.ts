@@ -191,7 +191,9 @@ describe.runIf(enabled)('repairing through a scratch folder', () => {
 
     expect(job.state).toBe('done')
     expect(logText(job)).toContain('Writing into the scratch folder first')
-    expect(logText(job)).toContain('Copying the finished file out of the scratch folder')
+    expect(logText(job)).toContain('Moving the original aside, then copying the repair into its place')
+    // The copy's destination is the film's own name, not a temporary beside it.
+    expect(logText(job)).toContain(`into       ${source}`)
 
     // The point of the whole feature: ffmpeg's output file is in the scratch
     // folder, not on the volume the library is on.
