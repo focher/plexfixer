@@ -7,7 +7,7 @@
  * in the `mdhd` box, and Apple's players read an MP4 holding "fre" as an
  * unknown language. Files also turn up with BCP-47 tags ("en-US") or names.
  *
- * So PlexFixer normalises everything to /B *internally*, for comparing and
+ * So Video File Fixer normalises everything to /B *internally*, for comparing and
  * displaying, and writes whichever form the output container expects
  * (`languageForContainer`). Writing /B into an MP4 is what used to make
  * French tracks show as unknown after a repair.

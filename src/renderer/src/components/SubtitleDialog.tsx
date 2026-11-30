@@ -107,7 +107,7 @@ export default function SubtitleDialog({
   onWrote: (path: string) => void
 }): React.JSX.Element {
   const { file } = result
-  const api = window.plexfixer.subtitles
+  const api = window.videofilefixer.subtitles
 
   const [loaded, setLoaded] = useState<Loaded | undefined>()
   /** Tracks ticked for a resync, by stream index. */
@@ -199,7 +199,7 @@ export default function SubtitleDialog({
   /** An .srt from anywhere on disk, to be added to the film as a track. */
   const addFromFile = (): void => {
     void (async () => {
-      const path = await window.plexfixer.dialog.pickSubtitle()
+      const path = await window.videofilefixer.dialog.pickSubtitle()
       if (!path) return
       const cues = await run('Reading the file', (opId) => api.readFile(opId, path))
       if (cues) {
@@ -372,7 +372,7 @@ export default function SubtitleDialog({
             // flags the track already had.
             forced: replacing ? !!loaded.forced : loaded.forced,
             default: replacing ? !!replacedTrack?.disposition.default : undefined,
-            title: loaded.translatedFrom ? `${languageName(loaded.language)} (PlexFixer)` : undefined
+            title: loaded.translatedFrom ? `${languageName(loaded.language)} (Video File Fixer)` : undefined
           })
       )
       if (written) {
@@ -635,7 +635,7 @@ export default function SubtitleDialog({
                   <button
                     key={model.id}
                     className={`ghost${settings.subtitleTranslationModel === model.id ? ' overridden' : ''}`}
-                    onClick={() => void window.plexfixer.settings.update({ subtitleTranslationModel: model.id })}
+                    onClick={() => void window.videofilefixer.settings.update({ subtitleTranslationModel: model.id })}
                   >
                     {model.label ?? model.id}
                     {model.parameters ? ` · ${model.parameters}` : ''}

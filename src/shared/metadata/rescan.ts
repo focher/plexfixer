@@ -1,7 +1,7 @@
 /**
  * Telling a library manager that a file it owns has been replaced.
  *
- * This is the integration that matters most and is least visible. PlexFixer
+ * This is the integration that matters most and is least visible. Video File Fixer
  * repairs `Dune (2021).mkv` into `Dune (2021).mp4` and moves the original into
  * the backup folder. Radarr's database still says the film is the `.mkv`: it
  * reports the film as missing, or as having a file that is not there, and on

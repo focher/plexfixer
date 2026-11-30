@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Put **Allow PlexFixer to open.command** into a built DMG.
+ * Put **Allow Video File Fixer to open.command** into a built DMG.
  *
  * These builds are signed but not notarized, so macOS blocks the app on first
  * launch. The script in the DMG is the one-click version of the `xattr` line
@@ -24,10 +24,10 @@ import { promisify } from 'node:util'
 
 const run = promisify(execFile)
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)))
-const SCRIPT = join(ROOT, 'build', 'Allow PlexFixer to open.command')
+const SCRIPT = join(ROOT, 'build', 'Allow Video File Fixer to open.command')
 
 async function addTo(dmgPath) {
-  const work = await mkdtemp(join(tmpdir(), 'plexfixer-dmg-'))
+  const work = await mkdtemp(join(tmpdir(), 'videofilefixer-dmg-'))
   const writable = join(work, 'rw.dmg')
   const mount = join(work, 'mount')
 

@@ -156,9 +156,9 @@ async fn libplacebo_works(ffmpeg: &str, filter: &str) -> bool {
             "-loglevel",
             "error",
             "-init_hw_device",
-            "vulkan=plexfixer",
+            "vulkan=videofilefixer",
             "-filter_hw_device",
-            "plexfixer",
+            "video-file-fixer",
             "-f",
             "lavfi",
             "-i",
@@ -256,7 +256,7 @@ pub async fn resolve(
     // question from "it found the wrong ffmpeg", and without this there is
     // nothing in a log to tell them apart.
     eprintln!(
-        "plexfixer: ffmpeg {} ({}), encoders [{}]{}",
+        "videofilefixer: ffmpeg {} ({}), encoders [{}]{}",
         ffmpeg_path,
         ffmpeg.source,
         capabilities.available.join(", "),

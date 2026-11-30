@@ -174,7 +174,7 @@ describe('a host that is really an option', () => {
 
 describe('literalPattern', () => {
   it('makes a path match itself and nothing else', () => {
-    const path = '/media/.plexfixer-ab12-Movie (2019) [1080p].mp4'
+    const path = '/media/.videofilefixer-ab12-Movie (2019) [1080p].mp4'
     const pattern = new RegExp(literalPattern(path))
     expect(pattern.test(`ffmpeg -i in.mkv ${path}`)).toBe(true)
     // What the unescaped path meant as a pattern: no parentheses, and any one
@@ -454,7 +454,7 @@ describe('the remote host, over a stand-in ssh', () => {
   let originalPath: string | undefined
 
   beforeAll(async () => {
-    binDir = await mkdtemp(join(tmpdir(), 'plexfixer-ssh-'))
+    binDir = await mkdtemp(join(tmpdir(), 'videofilefixer-ssh-'))
     const fake = join(binDir, 'ssh')
     // ssh's last argument is the command line; run it here instead of there.
     await writeFile(fake, '#!/bin/sh\nfor last in "$@"; do :; done\nexec /bin/sh -c "$last"\n')
@@ -469,7 +469,7 @@ describe('the remote host, over a stand-in ssh', () => {
   })
 
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), 'plexfixer-remote-'))
+    dir = await mkdtemp(join(tmpdir(), 'videofilefixer-remote-'))
   })
   afterEach(async () => {
     await rm(dir, { recursive: true, force: true })
@@ -508,10 +508,10 @@ describe('the remote host, over a stand-in ssh', () => {
 
   it('finds media files, skipping backups and the wrong extensions', async () => {
     await mkdir(join(dir, 'Season 1'), { recursive: true })
-    await mkdir(join(dir, '.plexfixer-backups'), { recursive: true })
+    await mkdir(join(dir, '.videofilefixer-backups'), { recursive: true })
     await writeFile(join(dir, 'Season 1', 'ep1.mkv'), 'x')
     await writeFile(join(dir, 'poster.jpg'), 'x')
-    await writeFile(join(dir, '.plexfixer-backups', 'old.mkv'), 'x')
+    await writeFile(join(dir, '.videofilefixer-backups', 'old.mkv'), 'x')
     await writeFile(join(dir, 'movie.mp4'), 'x')
 
     const found = await host().findMedia([dir], ['mkv', 'mp4'], true)
@@ -549,7 +549,7 @@ describe('the remote host, over a stand-in ssh', () => {
     // films are named `Title (Year) [Quality]`. pkill reads its argument as a
     // pattern, in which those are a group and a set, so nothing matched and a
     // cancelled remote repair ran on to the end.
-    const marker = join(dir, '.plexfixer-ab12-Movie (2019) [1080p].mp4')
+    const marker = join(dir, '.videofilefixer-ab12-Movie (2019) [1080p].mp4')
     const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)', marker], { stdio: 'ignore' })
     const ended = new Promise<string>((resolve) => child.once('exit', (_code, signal) => resolve(signal ?? 'exited')))
     // Give it a moment to exist before it is looked for.

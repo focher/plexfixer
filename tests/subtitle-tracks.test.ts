@@ -52,9 +52,9 @@ describe('reading tracks out to measure them', () => {
     // somebody else's share, or watched by Plex — none of which is a place to
     // leave three .srt files mid-repair.
     const args = buildSubtitleReadCommand('/films/Heat/Heat.mkv', [
-      { streamIndex: 2, outputPath: '/scratch/.plexfixer/track-2.srt' }
+      { streamIndex: 2, outputPath: '/scratch/.videofilefixer/track-2.srt' }
     ])
-    expect(args.at(-1)).toBe('/scratch/.plexfixer/track-2.srt')
+    expect(args.at(-1)).toBe('/scratch/.videofilefixer/track-2.srt')
   })
 })
 

@@ -4,7 +4,7 @@
 #
 # macOS attaches a "quarantine" flag to anything downloaded from the internet.
 # For an app without an Apple notarization ticket, that flag is what produces
-# "Apple could not verify PlexFixer is free of malware" — and since macOS
+# "Apple could not verify Video File Fixer is free of malware" — and since macOS
 # Sequoia, Control-clicking the app no longer offers a way past it. Removing
 # the flag from this one app is the same decision the old Control-click → Open
 # made, and nothing else on the system is affected.
@@ -16,17 +16,17 @@ set -eu
 
 # Defaults to the usual place; pass a path, or drop an app onto this file in
 # Finder, to point it somewhere else.
-APP="${1:-/Applications/PlexFixer.app}"
+APP="${1:-/Applications/VideoFileFixer.app}"
 
-printf '\nPlexFixer — letting macOS open this build\n\n'
+printf '\nVideo File Fixer — letting macOS open this build\n\n'
 
 if [ ! -d "$APP" ]; then
   HERE=$(cd "$(dirname "$0")" && pwd)
-  if [ -d "$HERE/PlexFixer.app" ]; then
-    printf 'PlexFixer has not been installed yet.\n'
+  if [ -d "$HERE/VideoFileFixer.app" ]; then
+    printf 'Video File Fixer has not been installed yet.\n'
     printf 'Drag it onto the Applications folder in this window first, then run this again.\n\n'
   else
-    printf 'No PlexFixer at %s.\n' "$APP"
+    printf 'No Video File Fixer at %s.\n' "$APP"
     printf 'Install it first, then run this again.\n\n'
   fi
   exit 1
@@ -45,5 +45,5 @@ else
   exit 1
 fi
 
-printf '\nOpening PlexFixer.\n\n'
+printf '\nOpening Video File Fixer.\n\n'
 open "$APP"

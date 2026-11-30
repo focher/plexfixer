@@ -23,7 +23,7 @@ let dir: string
 let stage: string
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'plexfixer-stage-'))
+  dir = await mkdtemp(join(tmpdir(), 'videofilefixer-stage-'))
   stage = join(dir, 'stage')
 })
 afterEach(async () => {

@@ -1977,7 +1977,7 @@ export class RepairRunner {
     // another job's sweep to think it abandoned, which is why it is claimed.
     const converted = paths.join(
       scratchDirectory ?? paths.dirname(result.file.path),
-      `.plexfixer-${Date.now()}-dovi.hevc`
+      `.videofilefixer-${Date.now()}-dovi.hevc`
     )
     this.claim(jobId, converted)
 
@@ -2140,7 +2140,7 @@ export class RepairRunner {
     // The tracks come out beside the file being written, not beside the film:
     // these are working files, and the folder the film is in may be read-only
     // or somebody else's.
-    const scratch = paths.join(paths.dirname(result.file.path), `.plexfixer-subtitles-${Date.now()}`)
+    const scratch = paths.join(paths.dirname(result.file.path), `.videofilefixer-subtitles-${Date.now()}`)
     const targets = wanted.map((streamIndex) => ({
       streamIndex,
       outputPath: paths.join(scratch, `track-${streamIndex}.srt`)
@@ -2326,7 +2326,7 @@ function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
-const BACKUP_LABEL = '.plexfixer-backups'
+const BACKUP_LABEL = '.videofilefixer-backups'
 
 /**
  * Whether the only thing a job would change is the file's name.

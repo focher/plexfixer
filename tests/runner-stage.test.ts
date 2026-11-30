@@ -22,7 +22,7 @@ import { mainAudio, mkv, video } from './fixtures.js'
 let dir: string
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'plexfixer-stage-'))
+  dir = await mkdtemp(join(tmpdir(), 'videofilefixer-stage-'))
   // Somewhere this test can actually write: the runner creates the folder
   // the repaired file goes in before ffmpeg is pointed at it, so a made-up
   // `/library/...` destination now fails the job before ffmpeg is reached.

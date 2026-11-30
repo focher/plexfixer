@@ -15,10 +15,10 @@ import type { AboutInfo, EnvironmentInfo } from './types.js'
  * name only once packaged, which would have the panel and the text it copies
  * disagree with each other depending on how the app was started.
  */
-export const PRODUCT_NAME = 'PlexFixer'
+export const PRODUCT_NAME = 'Video File Fixer'
 
 /** Where releases are published — the one link the panel offers. */
-export const RELEASES_URL = 'https://github.com/focher/plexfixer/releases'
+export const RELEASES_URL = 'https://github.com/focher/video-file-fixer/releases'
 
 export interface AboutRow {
   label: string
@@ -58,7 +58,7 @@ export function shortFfmpegVersion(version: string): string {
 
 function sourceName(source: EnvironmentInfo['ffmpegSource']): string {
   if (source === 'settings') return 'chosen in Settings'
-  if (source === 'bundled') return 'bundled with PlexFixer'
+  if (source === 'bundled') return 'bundled with Video File Fixer'
   if (source === 'path') return 'found on PATH'
   return 'source unknown'
 }

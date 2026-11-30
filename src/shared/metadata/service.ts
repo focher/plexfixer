@@ -209,7 +209,7 @@ export function metadataSession(net: MetadataNet, settings: AppSettings): Metada
   /**
    * Tell the library manager that the file it owns has been replaced.
    *
-   * The integration that matters most and is least visible. PlexFixer repairs
+   * The integration that matters most and is least visible. Video File Fixer repairs
    * `Dune (2021).mkv` into `Dune (2021).mp4` and moves the original into the
    * backup folder. Radarr's database still says the film is the `.mkv`: it
    * reports the film as missing, and on its next search it downloads a

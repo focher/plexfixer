@@ -29,7 +29,7 @@ function temporaryTag(): string {
  * local case reads exactly as it did.
  */
 
-export const BACKUP_DIRECTORY = '.plexfixer-backups'
+export const BACKUP_DIRECTORY = '.videofilefixer-backups'
 
 /**
  * Extensions that already name the target container.
@@ -160,7 +160,7 @@ export function redirectOutput(args: string[], outputPath: string, temporaryPath
 export function temporaryPathFor(outputPath: string, host: RepairHost): string {
   const dir = host.paths.dirname(outputPath)
   const base = host.paths.basename(outputPath)
-  return host.paths.join(dir, `.plexfixer-${temporaryTag()}-${base}`)
+  return host.paths.join(dir, `.videofilefixer-${temporaryTag()}-${base}`)
 }
 
 /**
@@ -175,7 +175,7 @@ export function temporaryPathFor(outputPath: string, host: RepairHost): string {
  */
 export function scratchPathFor(outputPath: string, scratchDirectory: string, host: RepairHost): string {
   const base = host.paths.basename(outputPath)
-  return host.paths.join(scratchDirectory, `.plexfixer-${temporaryTag()}-${shortHash(outputPath)}-${base}`)
+  return host.paths.join(scratchDirectory, `.videofilefixer-${temporaryTag()}-${shortHash(outputPath)}-${base}`)
 }
 
 /** FNV-1a, for telling two output paths apart in one folder. Not a checksum. */

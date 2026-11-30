@@ -1,7 +1,7 @@
 /**
  * The folder the repaired file goes in.
  *
- * With an output directory set, PlexFixer mirrors the library's shape under
+ * With an output directory set, Video File Fixer mirrors the library's shape under
  * it — a folder per film — so the first repair of a film writes into a folder
  * that does not exist yet. ffmpeg does not create the folder it is pointed at:
  * it opens the output file and stops with "No such file or directory" before
@@ -21,7 +21,7 @@ import { mainAudio, mkv, video } from './fixtures.js'
 let dir: string
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'plexfixer-output-'))
+  dir = await mkdtemp(join(tmpdir(), 'videofilefixer-output-'))
 })
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true })

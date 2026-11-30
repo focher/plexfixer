@@ -35,7 +35,7 @@ export function describeDestination(settings: AppSettings): string {
   switch (settings.outputPlacement) {
     case 'in-place':
       return settings.keepBackups
-        ? 'Each original is replaced, and kept in a .plexfixer-backups folder beside it.'
+        ? 'Each original is replaced, and kept in a .videofilefixer-backups folder beside it.'
         : 'Each original is replaced. Backups are off, so the original is not kept.'
 
     case 'output-dir': {

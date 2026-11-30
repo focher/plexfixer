@@ -2,7 +2,7 @@
  * Why a file is blocked, and what the person looking at it can actually do.
  *
  * "Needs you" on its own is a dead end: the finding says what is wrong, but not
- * why PlexFixer will not deal with it, and those are different questions. A
+ * why Video File Fixer will not deal with it, and those are different questions. A
  * file can be blocked because no tool could fix it (DRM), because fixing it
  * would destroy something (Dolby Vision metadata, picture detail), or because
  * the fix is a setting the user is better placed to decide than the app is.
@@ -55,8 +55,8 @@ const DOLBY_VISION_7: Explanation = {
 
 /** Profile 8.2, and anything else that is neither 5 nor 7. */
 const DOLBY_VISION_OTHER: Explanation = {
-  why: 'This profile carries Dolby Vision metadata that not every client reads, and it is not one of the two forms PlexFixer knows how to convert. Profiles 8.1 and 8.4 degrade cleanly; this one does not.',
-  youCan: 'Nothing inside PlexFixer. Either keep the file as it is, or replace it with a profile 8.1 copy, which falls back to HDR10 cleanly.'
+  why: 'This profile carries Dolby Vision metadata that not every client reads, and it is not one of the two forms Video File Fixer knows how to convert. Profiles 8.1 and 8.4 degrade cleanly; this one does not.',
+  youCan: 'Nothing inside Video File Fixer. Either keep the file as it is, or replace it with a profile 8.1 copy, which falls back to HDR10 cleanly.'
 }
 
 const BY_CODE: Partial<Record<FindingCode, Explain>> = {
@@ -65,7 +65,7 @@ const BY_CODE: Partial<Record<FindingCode, Explain>> = {
     youCan: 'Replace it with a DRM-free copy. Plex cannot direct play this one either.'
   },
   'video-missing': {
-    why: 'No video stream was found, so there is no video repair to plan. Everything PlexFixer does assumes a video file.',
+    why: 'No video stream was found, so there is no video repair to plan. Everything Video File Fixer does assumes a video file.',
     youCan: 'Check the file plays at all. If it is audio-only, it does not belong in a video library; if it does not play, it is damaged.'
   },
   'video-dolby-vision-profile': (result) => {
@@ -74,7 +74,7 @@ const BY_CODE: Partial<Record<FindingCode, Explain>> = {
     return profile === 7 ? DOLBY_VISION_7 : DOLBY_VISION_OTHER
   },
   'video-resolution-high': {
-    why: 'The only way to change this is to re-encode the picture smaller, which throws away detail permanently. PlexFixer will not do that to chase a bandwidth warning, and Force transcode will not either — the plan for this file is a stream copy.',
+    why: 'The only way to change this is to re-encode the picture smaller, which throws away detail permanently. Video File Fixer will not do that to chase a bandwidth warning, and Force transcode will not either — the plan for this file is a stream copy.',
     youCan: 'Raise the height ceiling in Settings if your clients and your upload can handle it, or keep a separate smaller copy for remote viewing.'
   },
   'video-interlaced': {
@@ -90,7 +90,7 @@ const BY_CODE: Partial<Record<FindingCode, Explain>> = {
     youCan: 'Leave it unless a particular TV or stick stutters on this file; re-encoding costs more than the problem usually does.'
   },
   'audio-channels-high': {
-    why: 'Reducing the channel count means re-encoding the audio, and PlexFixer does not quietly discard channels from your source.',
+    why: 'Reducing the channel count means re-encoding the audio, and Video File Fixer does not quietly discard channels from your source.',
     youCan: 'Turn on "Always add a stereo AAC track" so a compatible companion track is added alongside the original, and the surround track stays for the clients that can take it.'
   },
   'audio-no-compatible-track': {
@@ -117,7 +117,7 @@ const BY_REMEDY: Record<RemedyClass, Explanation> = {
     youCan: 'Read the finding below and decide: it needs a judgement call or a different tool.'
   },
   transcode: {
-    why: 'Only re-encoding the video would change this, and the plan for this file is a stream copy — PlexFixer does not re-encode to clear a warning.',
+    why: 'Only re-encoding the video would change this, and the plan for this file is a stream copy — Video File Fixer does not re-encode to clear a warning.',
     youCan: 'Set the file or its folder to Force transcode if you want the re-encode, or leave it: the file still plays.'
   },
   lossless: {
@@ -134,7 +134,7 @@ const BY_REMEDY: Record<RemedyClass, Explanation> = {
  * Whether an unresolved finding makes the file "blocked".
  *
  * - A blocker nothing resolves: the file will not direct play, and no repair
- *   PlexFixer can run changes that (Dolby Vision profile 5, DRM, no audio).
+ *   Video File Fixer can run changes that (Dolby Vision profile 5, DRM, no audio).
  * - A warning whose only remedy is manual: something the user has to decide,
  *   e.g. "No English audio track" when the video is tagged English but every
  *   audio track is French — is the video tag wrong, or is a dub missing?

@@ -126,6 +126,6 @@ describe('the notes that ship', () => {
   })
 
   it('links each release to its own page', () => {
-    expect(releaseUrl('0.2.6')).toBe('https://github.com/focher/plexfixer/releases/tag/v0.2.6')
+    expect(releaseUrl('0.2.6')).toBe('https://github.com/focher/video-file-fixer/releases/tag/v0.2.6')
   })
 })

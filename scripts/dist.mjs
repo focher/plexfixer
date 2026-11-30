@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Build PlexFixer installers for one or more targets.
+ * Build Video File Fixer installers for one or more targets.
  *
  *   node scripts/dist.mjs                  this machine's own architecture
  *   node scripts/dist.mjs mac-intel        an Intel Mac build, from any Mac
@@ -29,12 +29,12 @@
  *   --tag=NAME       the release to attach it to (default: v<version>)
  *   --repo=OWNER/N   the repository (default: $GH_REPO, or the git remote)
  *
- * Artifacts are collected into `release/`. Nothing here notarizes: PlexFixer
+ * Artifacts are collected into `release/`. Nothing here notarizes: Video File Fixer
  * is signed but deliberately not notarized, and the DMG's unblock script is
  * the answer to that.
  *
  * Credentials — the update signing key, the GitHub repository — are read from
- * `plexfixer.env` at the root of the clone if it is there. That file is
+ * `video-file-fixer.env` at the root of the clone if it is there. That file is
  * gitignored and is never written to, so copying it to a second machine is all
  * that is needed to build a signed release there.
  *
@@ -49,6 +49,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statS
 import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadEnv } from './lib/env.mjs'
+import { releaseName } from './lib/update-artifacts.mjs'
 import { repository } from './lib/github.mjs'
 import { UNAVAILABLE, qtFaststartName, qtFaststartPending } from './lib/qt-faststart.mjs'
 import { ASSETS as DOVI_ASSETS, toolName as doviToolName } from './lib/dovi-tool.mjs'
@@ -315,23 +316,6 @@ function signingIdentity() {
 }
 
 /**
- * What a collected artifact is called in `release/`.
- *
- * The macOS update package is named after the app alone — `PlexFixer.app.tar.gz`
- * — so two architectures collected in turn would overwrite one another, and
- * the manifest would offer every Mac whichever one was built last. The version
- * and architecture go into the name here, matching what the DMG already does.
- */
-function releaseName(file, target, version) {
-  const name = basename(file)
-  const tarball = /^(.+)\.app\.tar\.gz(\.sig)?$/.exec(name)
-  if (tarball && target.label) {
-    return `${tarball[1]}_${version}_${target.label}.app.tar.gz${tarball[2] ?? ''}`
-  }
-  return name
-}
-
-/**
  * Every installer and update artifact under a bundle directory.
  *
  * `.app` is a directory, and its contents are already inside the DMG and the
@@ -413,7 +397,7 @@ function buildTarget(name) {
     // the shell differs by platform and the file does not.
     throw new Error(
       'TAURI_SIGNING_PRIVATE_KEY is not set, so the signed update artifacts cannot be built.\n' +
-        `  Copy plexfixer.env from a machine that has it to ${ROOT}\n` +
+        `  Copy video-file-fixer.env from a machine that has it to ${ROOT}\n` +
         '  (it is gitignored, so it will not be committed), then run this again.\n' +
         '  Or build the installer without an in-app update:  --no-updater',
     )
@@ -437,7 +421,7 @@ function buildTarget(name) {
   mkdirSync(outDir, { recursive: true })
   const copied = []
   for (const source of artifacts) {
-    const destination = join(outDir, releaseName(source, target, version()))
+    const destination = join(outDir, releaseName(source, version(), target.label))
     cpSync(source, destination)
     copied.push(destination)
   }
@@ -545,7 +529,7 @@ try {
   // Names only. One of these is a signing key and another is a token, and a
   // build log is pasted into chats and issues without a second thought.
   if (loaded.length > 0) {
-    console.log(`Loaded from plexfixer.env: ${loaded.join(', ')}`)
+    console.log(`Loaded from video-file-fixer.env: ${loaded.join(', ')}`)
   }
 
   if (!flags.has('--keep')) {

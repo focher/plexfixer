@@ -18,7 +18,7 @@ import { licenseOf, readConfiguration } from '../scripts/lib/ffmpeg-license.mjs'
 let dir: string
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'plexfixer-license-'))
+  dir = await mkdtemp(join(tmpdir(), 'videofilefixer-license-'))
 })
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true })

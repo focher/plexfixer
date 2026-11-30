@@ -30,8 +30,32 @@ export function platformsFor(name) {
   return []
 }
 
-/** NSIS is what PlexFixer ships on Windows, so it wins over the MSI. */
+/** NSIS is what Video File Fixer ships on Windows, so it wins over the MSI. */
 export function preferred(existing, candidate) {
   if (!existing) return true
   return MSI.test(existing) && NSIS.test(candidate)
+}
+
+/**
+ * What a collected artifact is called in `release/`.
+ *
+ * Two things are fixed here. The macOS update package is named after the app
+ * alone — `VideoFileFixer.app.tar.gz` — so two architectures collected in turn
+ * would overwrite one another and the manifest would offer every Mac whichever
+ * was built last; the version and architecture go into the name, matching what
+ * the DMG already does.
+ *
+ * And the spaces come out. The product name has spaces in it and the bundler
+ * puts them straight into the filenames, but GitHub does not keep them: an
+ * uploaded asset with a space in its name is stored with a period instead. The
+ * updater manifest is built from the names in `release/`, so a space left here
+ * is a URL pointing at a name GitHub never stored, and every update 404s with
+ * nothing to show that anything is wrong.
+ */
+export function releaseName(file, version, label) {
+  const name = file.split(/[\\/]/).pop()
+  const tarball = /^(.+)\.app\.tar\.gz(\.sig)?$/.exec(name)
+  const named =
+    tarball && label ? `${tarball[1]}_${version}_${label}.app.tar.gz${tarball[2] ?? ''}` : name
+  return named.replace(/ /g, '')
 }

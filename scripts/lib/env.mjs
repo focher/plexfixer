@@ -1,11 +1,11 @@
 /**
- * Load `plexfixer.env` into the environment.
+ * Load `video-file-fixer.env` into the environment.
  *
  * The file holds the things a build needs but a repository must not: the
  * update signing key above all. It is gitignored, and this only ever reads it.
  *
  * It exists because the alternative is per-shell instructions. `set -a && .
- * ./plexfixer.env && set +a` is a bash idiom, and the machine that builds
+ * ./video-file-fixer.env && set +a` is a bash idiom, and the machine that builds
  * Windows is running PowerShell, where it means nothing — so the key would
  * have to be set by hand, in a way that lasts, on the one platform where
  * getting it wrong silently produces a release the updater cannot offer.
@@ -26,12 +26,12 @@ function unquote(value) {
 }
 
 /**
- * Apply `plexfixer.env` from `root`, returning the names it set.
+ * Apply `video-file-fixer.env` from `root`, returning the names it set.
  *
  * A missing file is not an error: most runs do not need any of this, and the
  * ones that do fail later with a message about the variable they wanted.
  */
-export function loadEnv(root, name = 'plexfixer.env') {
+export function loadEnv(root, name = 'video-file-fixer.env') {
   const path = join(root, name)
   if (!existsSync(path)) return []
 

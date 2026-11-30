@@ -35,7 +35,7 @@ const enabled = Boolean(FFMPEG && FFPROBE)
 
 let dir: string
 beforeAll(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'plexfixer-clone-'))
+  dir = await mkdtemp(join(tmpdir(), 'videofilefixer-clone-'))
 })
 afterAll(async () => {
   if (dir) await rm(dir, { recursive: true, force: true })

@@ -138,7 +138,7 @@ describe('the whisper.cpp build catalogue', () => {
 describe('what the panel says about the binary in use', () => {
   it('distinguishes a typed path from one that was found', () => {
     expect(describeWhisper({ source: 'settings', path: '/x/whisper-cli' })).toContain('named below')
-    expect(describeWhisper({ source: 'installed', path: '/x/whisper-cli' })).toContain('PlexFixer installed')
+    expect(describeWhisper({ source: 'installed', path: '/x/whisper-cli' })).toContain('Video File Fixer installed')
     expect(describeWhisper({ source: 'path', path: '/opt/homebrew/bin/whisper-cli' })).toContain('already installed')
     expect(describeWhisper({ source: 'none' })).toContain('needs one')
   })

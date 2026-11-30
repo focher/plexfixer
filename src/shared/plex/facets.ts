@@ -71,7 +71,7 @@ export const FACET_INFO: Record<ResultFacet, FacetDescription> = {
   },
   fixable: {
     label: 'Fixable',
-    hint: 'PlexFixer can repair these: a stream copy, or a re-encode where nothing else will do.'
+    hint: 'Video File Fixer can repair these: a stream copy, or a re-encode where nothing else will do.'
   },
   'remux-only': {
     label: 'Remux only',
@@ -134,7 +134,7 @@ export function facetsFor(result: AnalysisResult): Set<ResultFacet> {
 
   const blocked = isBlocked(result)
   if (blocked) facets.add('blocked')
-  // Fixable and blocked are the two halves of "will PlexFixer deal with this?",
+  // Fixable and blocked are the two halves of "will Video File Fixer deal with this?",
   // so nothing carries both: a file with an unresolved blocker is blocked even
   // when the plan would also fix three other things about it.
   if (!blocked && plan.strategy !== 'none') facets.add('fixable')

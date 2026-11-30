@@ -40,7 +40,7 @@ import { latestNotes, notesSince, type ReleaseNote } from '@shared/release-notes
 import { formatBytes } from './format.js'
 import { readPref, readText, writePref, writeText } from './prefs.js'
 
-const OUTPUT_OVERRIDES_KEY = 'plexfixer.outputOverrides'
+const OUTPUT_OVERRIDES_KEY = 'videofilefixer.outputOverrides'
 
 function readOutputOverrides(): Record<string, OutputOverride> {
   try {
@@ -99,7 +99,7 @@ const STATUS_TILES: { key: FileStatus; label: string; tone: string; hint: string
 
 function readSort(): SortState {
   try {
-    const raw = localStorage.getItem('plexfixer.sort')
+    const raw = localStorage.getItem('videofilefixer.sort')
     if (!raw) return DEFAULT_SORT
     const parsed = JSON.parse(raw) as SortState
     // Anything written by an older build, or by hand, falls back rather than
@@ -212,16 +212,16 @@ export default function App(): React.JSX.Element {
 
   // The About menu item, which the main process routes here rather than to
   // the native panel — that one can show a version and nothing else.
-  useEffect(() => window.plexfixer.app.onShowAbout(() => setAboutOpen(true)), [])
+  useEffect(() => window.videofilefixer.app.onShowAbout(() => setAboutOpen(true)), [])
 
   /* --- bootstrap ------------------------------------------------------ */
 
   useEffect(() => {
     void (async () => {
       const [loadedSettings, loadedOverrides, loadedAbout, entries] = await Promise.all([
-        window.plexfixer.settings.get(),
-        window.plexfixer.overrides.get(),
-        window.plexfixer.app.about(),
+        window.videofilefixer.settings.get(),
+        window.videofilefixer.overrides.get(),
+        window.videofilefixer.app.about(),
         loadLibrary().catch((error: unknown) => {
           console.error('Could not open the library database', error)
           return [] as LibraryEntry[]
@@ -248,7 +248,7 @@ export default function App(): React.JSX.Element {
       })
       setLibraryLoaded(true)
       // Capability detection runs test encodes, so it lands after the UI.
-      setEnvironment(await window.plexfixer.environment.get())
+      setEnvironment(await window.videofilefixer.environment.get())
     })()
   }, [])
 
@@ -276,7 +276,7 @@ export default function App(): React.JSX.Element {
       void writeLibrary(put, remove).catch((error: unknown) => console.error('Could not save the scan', error))
     }
 
-    const offProgress = window.plexfixer.scan.onProgress((event) => {
+    const offProgress = window.videofilefixer.scan.onProgress((event) => {
       if (event.scanId !== scanIdRef.current) return
       if (event.result) {
         pending.push(entryFromResult(event.result))
@@ -284,7 +284,7 @@ export default function App(): React.JSX.Element {
       }
       setScanProgress({ processed: event.processed, total: event.total, currentPath: event.currentPath })
     })
-    const offComplete = window.plexfixer.scan.onComplete((event) => {
+    const offComplete = window.videofilefixer.scan.onComplete((event) => {
       if (event.scanId !== scanIdRef.current) return
       // Files a completed scan no longer finds under its folders are dropped.
       // `libraryRef` may not yet hold the latest streamed entries, but those
@@ -301,7 +301,7 @@ export default function App(): React.JSX.Element {
       setScanning(false)
       setScanProgress(undefined)
     })
-    const offJob = window.plexfixer.jobs.onUpdate((job) => {
+    const offJob = window.videofilefixer.jobs.onUpdate((job) => {
       setJobs((previous) => {
         const index = previous.findIndex((entry) => entry.id === job.id)
         const next = index < 0 ? [...previous, job] : previous.with(index, job)
@@ -322,7 +322,7 @@ export default function App(): React.JSX.Element {
   /**
    * Tell the library manager that a repaired file is not where it was.
    *
-   * PlexFixer repairs `Dune (2021).mkv` into `Dune (2021).mp4` and moves the
+   * Video File Fixer repairs `Dune (2021).mkv` into `Dune (2021).mp4` and moves the
    * original into the backup folder. Radarr's record still points at the
    * `.mkv`: the film reads as missing, and on its next search Radarr downloads
    * a replacement for a film sitting exactly where it left it. One rescan
@@ -352,7 +352,7 @@ export default function App(): React.JSX.Element {
     announcedRef.current.add(job.id)
 
     announcerRef.current ??= metadataSession(
-      { fetch: (request: HttpRequest) => window.plexfixer.metadata.fetch(request) },
+      { fetch: (request: HttpRequest) => window.videofilefixer.metadata.fetch(request) },
       settings
     )
 
@@ -410,7 +410,7 @@ export default function App(): React.JSX.Element {
     setScanErrors([])
     setScanProgress({ processed: 0, total: 0 })
     setTab('library')
-    await window.plexfixer.scan.start(paths, scanId)
+    await window.videofilefixer.scan.start(paths, scanId)
   }, [])
 
   /**
@@ -419,7 +419,7 @@ export default function App(): React.JSX.Element {
    * The filters go with the rows they were narrowing: leaving a status tile or
    * a chip on an empty library would make the next scan arrive into a list
    * that is already hiding it. Nothing on disk is touched — this empties
-   * PlexFixer's record of what it has looked at, and a fresh scan rebuilds it.
+   * Video File Fixer's record of what it has looked at, and a fresh scan rebuilds it.
    */
   const clearLibrary = useCallback(async () => {
     setLibrary(new Map())
@@ -437,10 +437,10 @@ export default function App(): React.JSX.Element {
   // Finder or a second launch.
   useEffect(() => {
     void (async () => {
-      const paths = await window.plexfixer.app.initialPaths()
+      const paths = await window.videofilefixer.app.initialPaths()
       if (paths.length > 0) await startScan(paths)
     })()
-    return window.plexfixer.app.onOpenPaths((paths) => void startScan(paths))
+    return window.videofilefixer.app.onOpenPaths((paths) => void startScan(paths))
   }, [startScan])
 
   /**
@@ -463,22 +463,22 @@ export default function App(): React.JSX.Element {
       }
       const paths =
         kind === 'folders'
-          ? await window.plexfixer.dialog.pickFolders()
-          : await window.plexfixer.dialog.pickPaths()
+          ? await window.videofilefixer.dialog.pickFolders()
+          : await window.videofilefixer.dialog.pickPaths()
       await startScan(paths)
     },
     [startScan]
   )
 
   const cancelScan = useCallback(async () => {
-    if (scanIdRef.current) await window.plexfixer.scan.cancel(scanIdRef.current)
+    if (scanIdRef.current) await window.videofilefixer.scan.cancel(scanIdRef.current)
     setScanning(false)
     setScanProgress(undefined)
   }, [])
 
   /** Set, or with `null` clear, the override on one file or folder. */
   const setMode = useCallback(async (path: string, mode: RepairMode | null) => {
-    setOverrides(await window.plexfixer.overrides.set(path, mode))
+    setOverrides(await window.videofilefixer.overrides.set(path, mode))
   }, [])
 
   /**
@@ -494,7 +494,7 @@ export default function App(): React.JSX.Element {
   const refreshEnvironment = useCallback((delay: number) => {
     if (refreshTimer.current) clearTimeout(refreshTimer.current)
     refreshTimer.current = setTimeout(() => {
-      void (async () => setEnvironment(await window.plexfixer.environment.refresh()))()
+      void (async () => setEnvironment(await window.videofilefixer.environment.refresh()))()
     }, delay)
   }, [])
 
@@ -502,7 +502,7 @@ export default function App(): React.JSX.Element {
     async (patch: Partial<AppSettings>) => {
       // Verdicts are recomputed from the stored probes against the new settings
       // (see `results`), so nothing needs re-scanning.
-      setSettings(await window.plexfixer.settings.update(patch))
+      setSettings(await window.videofilefixer.settings.update(patch))
       // Anything that changes *which* ffmpeg runs, or where, means the
       // environment on screen is about to be wrong.
       const typedKeys = [
@@ -537,13 +537,13 @@ export default function App(): React.JSX.Element {
       setRefreshing((previous) => new Set(previous).add(path))
       try {
         let targetPath = path
-        let response = await window.plexfixer.scan.rescanFile(path)
+        let response = await window.videofilefixer.scan.rescanFile(path)
 
         if (response.missing) {
           const moved = finishedOutputFor(path)
           if (moved && moved !== path) {
             targetPath = moved
-            response = await window.plexfixer.scan.rescanFile(moved)
+            response = await window.videofilefixer.scan.rescanFile(moved)
           }
         }
 
@@ -566,7 +566,7 @@ export default function App(): React.JSX.Element {
           // the row's "done" badge sat next to a status that had not budged.
           const output = finishedOutputFor(path)
           if (output && output !== targetPath) {
-            const made = await window.plexfixer.scan.rescanFile(output)
+            const made = await window.videofilefixer.scan.rescanFile(output)
             if (made.result) entries.push(entryFromResult(made.result, scanRoot))
           }
 
@@ -708,7 +708,7 @@ export default function App(): React.JSX.Element {
       // on its way in, so a large batch takes a while to arrive — and watching
       // it arrive, with Cancel all in reach, beats staring at the library.
       setTab('jobs')
-      await window.plexfixer.jobs.enqueue(requests, mode, output)
+      await window.videofilefixer.jobs.enqueue(requests, mode, output)
     },
     []
   )
@@ -733,7 +733,7 @@ export default function App(): React.JSX.Element {
     const entry = libraryRef.current.get(path)
     if (!entry) return
     setTab('jobs')
-    const queued = await window.plexfixer.jobs.enqueue(
+    const queued = await window.videofilefixer.jobs.enqueue(
       [{ file: entry.file, scanRoot: entry.scanRoot, edits, editsOnly: onlyThis }],
       'safe-remux'
     )
@@ -768,7 +768,7 @@ export default function App(): React.JSX.Element {
     })
     if (items.length === 0) return
     setTab('jobs')
-    await window.plexfixer.jobs.enqueue(items, 'safe-remux')
+    await window.videofilefixer.jobs.enqueue(items, 'safe-remux')
   }, [])
 
   /* --- drag and drop ---------------------------------------------------- */
@@ -801,8 +801,8 @@ export default function App(): React.JSX.Element {
   )
 
   // The highlight under a dragged file, and the drop itself.
-  useEffect(() => window.plexfixer.app.onDragState(setDragging), [])
-  useEffect(() => window.plexfixer.app.onDroppedPaths((paths) => void onDroppedPaths(paths)), [onDroppedPaths])
+  useEffect(() => window.videofilefixer.app.onDragState(setDragging), [])
+  useEffect(() => window.videofilefixer.app.onDroppedPaths((paths) => void onDroppedPaths(paths)), [onDroppedPaths])
 
   /* --- derived ---------------------------------------------------------- */
 
@@ -904,7 +904,7 @@ export default function App(): React.JSX.Element {
   if (!settings || !libraryLoaded) {
     return (
       <div className="app">
-        <div className="titlebar">PlexFixer</div>
+        <div className="titlebar">Video File Fixer</div>
         <div className="content">
           <div className="empty">Loading…</div>
         </div>
@@ -928,12 +928,12 @@ export default function App(): React.JSX.Element {
 
     >
       <div className="titlebar">
-        PlexFixer
+        Video File Fixer
         <button
           className="ghost titlebar-about"
           onClick={() => setAboutOpen(true)}
           title="Version details"
-          aria-label="About PlexFixer"
+          aria-label="About Video File Fixer"
         >
           About
         </button>
@@ -1050,7 +1050,7 @@ export default function App(): React.JSX.Element {
                     if (
                       !window.confirm(
                         `Remove all ${library.size} file${library.size === 1 ? '' : 's'} from the list?\n\n` +
-                          'This clears only what PlexFixer has scanned. Your media files are not touched.'
+                          'This clears only what Video File Fixer has scanned. Your media files are not touched.'
                       )
                     ) {
                       return
@@ -1219,7 +1219,7 @@ export default function App(): React.JSX.Element {
                 <div className={`dropzone${dragging ? ' active' : ''}`}>
                   <h2>Drop media files or a folder here</h2>
                   <p>
-                    PlexFixer checks whether each MKV or M4V will direct play on a remote Plex client, and fixes what it
+                    Video File Fixer checks whether each MKV or M4V will direct play on a remote Plex client, and fixes what it
                     can without re-encoding.
                   </p>
                   <div className="dropzone-actions">
@@ -1258,7 +1258,7 @@ export default function App(): React.JSX.Element {
                       setSort((previous) => {
                         const next = nextSort(previous, key)
                         try {
-                          localStorage.setItem('plexfixer.sort', JSON.stringify(next))
+                          localStorage.setItem('videofilefixer.sort', JSON.stringify(next))
                         } catch {
                           /* a sort that is not remembered is not worth an error */
                         }
@@ -1303,8 +1303,8 @@ export default function App(): React.JSX.Element {
                       const row = results.find((entry) => entry.file.path.startsWith(film))
                       if (row) void refreshFile(row.file.path)
                     }}
-                    onReveal={(path) => void window.plexfixer.shell.reveal(path)}
-                    onContextMenu={(path) => void window.plexfixer.shell.fileMenu(path)}
+                    onReveal={(path) => void window.videofilefixer.shell.reveal(path)}
+                    onContextMenu={(path) => void window.videofilefixer.shell.fileMenu(path)}
                     onRefresh={(path) => void refreshFile(path)}
                     onLookUp={(path) => setLookingUp([path])}
                     lookUpDisabledHint={
@@ -1330,7 +1330,7 @@ export default function App(): React.JSX.Element {
                   <FileDetail
                     result={openResult}
                     job={jobsByPath.get(openResult.file.path)}
-                    onReveal={(path) => void window.plexfixer.shell.reveal(path)}
+                    onReveal={(path) => void window.videofilefixer.shell.reveal(path)}
                     mode={resolveMode(openResult.file.path, overrides, settings.defaultMode)}
                     defaultMode={settings.defaultMode}
                     overrides={overrides}
@@ -1377,24 +1377,24 @@ export default function App(): React.JSX.Element {
               reencode: counts.reencode,
               blocked: counts.manual
             }}
-            onSave={(name, contents) => window.plexfixer.app.saveText(name, contents)}
-            onCancel={(id) => void window.plexfixer.jobs.cancel(id)}
+            onSave={(name, contents) => window.videofilefixer.app.saveText(name, contents)}
+            onCancel={(id) => void window.videofilefixer.jobs.cancel(id)}
             onCancelAll={() => {
               void (async () => {
                 // The runner says which jobs it dropped. Filtering on state
                 // here instead would race a job that started in the meantime.
-                const dropped = new Set(await window.plexfixer.jobs.cancelAll())
+                const dropped = new Set(await window.videofilefixer.jobs.cancelAll())
                 setJobs((previous) => previous.filter((job) => !dropped.has(job.id)))
               })()
             }}
             onClear={() => {
-              void window.plexfixer.jobs.clearFinished()
+              void window.videofilefixer.jobs.clearFinished()
               setJobs((previous) =>
                 previous.filter((job) => job.state === 'queued' || job.state === 'running')
               )
             }}
             onClearQueue={() => {
-              void window.plexfixer.jobs.clearQueued()
+              void window.videofilefixer.jobs.clearQueued()
               // Mirrored here rather than re-fetched: the main process drops
               // the same jobs, and a removal sends no update event.
               setJobs((previous) => previous.filter((job) => job.state !== 'queued'))
@@ -1407,12 +1407,12 @@ export default function App(): React.JSX.Element {
                 // changed, only the order of them — and working the new
                 // arrangement out again here would be a second guess at
                 // something already decided.
-                const order = await window.plexfixer.jobs.move(id, index)
+                const order = await window.videofilefixer.jobs.move(id, index)
                 if (!order) return
                 setJobs((previous) => withQueuedOrder(previous, (job) => job.state === 'queued', order))
               })()
             }}
-            onReveal={(path) => void window.plexfixer.shell.reveal(path)}
+            onReveal={(path) => void window.videofilefixer.shell.reveal(path)}
           />
         ) : null}
 
@@ -1426,7 +1426,7 @@ export default function App(): React.JSX.Element {
               // endpoint Settings currently names — already saved by the time
               // this button can be pressed, since every field writes as it is
               // typed.
-              const found = await window.plexfixer.subtitles.models(newId())
+              const found = await window.videofilefixer.subtitles.models(newId())
               return 'problem' in found ? { problem: found.problem } : found
             }}
             canRemoveBackups={libraryRoots.length > 0}
@@ -1435,19 +1435,19 @@ export default function App(): React.JSX.Element {
               void (async () => {
                 setRemovingBackups(true)
                 try {
-                  const { count, bytes } = await window.plexfixer.backups.summary(libraryRoots)
+                  const { count, bytes } = await window.videofilefixer.backups.summary(libraryRoots)
                   if (count === 0) {
                     window.alert('There are no backups under the scanned folders.')
                     return
                   }
                   const ok = window.confirm(
                     `Remove ${count} backup${count === 1 ? '' : 's'} (${formatBytes(bytes)})?\n\n` +
-                      'These are the originals PlexFixer kept when it replaced a file. The repaired files are ' +
+                      'These are the originals Video File Fixer kept when it replaced a file. The repaired files are ' +
                       'not touched. Instant (cloned) backups share their data with the file, so removing them ' +
                       'frees less space than their size suggests.'
                   )
                   if (!ok) return
-                  const { removed } = await window.plexfixer.backups.removeAll(libraryRoots)
+                  const { removed } = await window.videofilefixer.backups.removeAll(libraryRoots)
                   window.alert(`Removed ${removed} backup${removed === 1 ? '' : 's'}.`)
                 } catch (error) {
                   window.alert(`Could not remove the backups: ${error instanceof Error ? error.message : String(error)}`)
@@ -1459,26 +1459,26 @@ export default function App(): React.JSX.Element {
             onSetMode={(path, mode) => void setMode(path, mode)}
             onAddFolderOverride={() => {
               void (async () => {
-                const directory = await window.plexfixer.dialog.pickDirectory()
+                const directory = await window.videofilefixer.dialog.pickDirectory()
                 if (directory) await setMode(directory, settings.defaultMode)
               })()
             }}
             onChange={(patch) => void updateSettings(patch)}
             onReset={() => {
               void (async () => {
-                setSettings(await window.plexfixer.settings.reset())
-                setEnvironment(await window.plexfixer.environment.refresh())
+                setSettings(await window.videofilefixer.settings.reset())
+                setEnvironment(await window.videofilefixer.environment.refresh())
               })()
             }}
             onPickDirectory={(field) => {
               void (async () => {
-                const directory = await window.plexfixer.dialog.pickDirectory()
+                const directory = await window.videofilefixer.dialog.pickDirectory()
                 if (directory) await updateSettings({ [field]: directory })
               })()
             }}
             onPickBinary={(name) => {
               void (async () => {
-                const path = await window.plexfixer.dialog.pickBinary(name)
+                const path = await window.videofilefixer.dialog.pickBinary(name)
                 if (!path) return
                 const field = {
                   ffmpeg: 'ffmpegPath',
@@ -1490,7 +1490,7 @@ export default function App(): React.JSX.Element {
               })()
             }}
             onRefreshEnvironment={() => {
-              void (async () => setEnvironment(await window.plexfixer.environment.refresh()))()
+              void (async () => setEnvironment(await window.videofilefixer.environment.refresh()))()
             }}
           />
         ) : null}

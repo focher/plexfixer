@@ -1,4 +1,4 @@
-import type { PlexFixerApi } from './bridge/tauri.js'
+import type { VideoFileFixerApi } from './bridge/tauri.js'
 
 declare global {
   interface Window {
@@ -8,6 +8,6 @@ declare global {
      * Installed by the bridge before React renders. Everything behind it is a
      * Tauri command; nothing in the UI knows that.
      */
-    plexfixer: PlexFixerApi
+    videofilefixer: VideoFileFixerApi
   }
 }

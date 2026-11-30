@@ -282,7 +282,7 @@ pub async fn net_fetch(app: AppHandle, request: Request, following: bool) -> Res
     let configured = allowed_endpoints(&app).await;
     if !is_allowed(&request.url, &configured, following) {
         return Err(format!(
-            "{} is not an address PlexFixer will fetch. The services it knows are built in; anything else has to \
+            "{} is not an address Video File Fixer will fetch. The services it knows are built in; anything else has to \
              be the endpoint named in Settings.",
             request.url
         ));
@@ -324,7 +324,7 @@ pub async fn net_fetch(app: AppHandle, request: Request, following: bool) -> Res
 pub async fn net_upload(app: AppHandle, request: Upload, path: String) -> Result<Reply, String> {
     let configured = allowed_endpoints(&app).await;
     if !is_allowed(&request.url, &configured, false) {
-        return Err(format!("{} is not an address PlexFixer will post to", request.url));
+        return Err(format!("{} is not an address Video File Fixer will post to", request.url));
     }
     check_headers(&request.headers)?;
 
@@ -358,7 +358,7 @@ pub async fn net_upload(app: AppHandle, request: Upload, path: String) -> Result
     // Fixed rather than random: the parts are checked above for anything that
     // could contain it, and the file is binary, where a boundary collision is
     // handled by the length-delimited read on the far side.
-    let boundary = "----PlexFixerFormBoundary7MA4YWxkTrZu0gW";
+    let boundary = "----VideoFileFixerFormBoundary7MA4YWxkTrZu0gW";
     let mut body: Vec<u8> = Vec::with_capacity(file.len() + 1024);
 
     for (name, value) in &request.fields {

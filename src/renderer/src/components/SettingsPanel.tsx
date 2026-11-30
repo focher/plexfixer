@@ -29,7 +29,7 @@ import { parseScript } from '@shared/plex/modules/script/parse.js'
 import ModuleEditor, { NEW_RULE_TEMPLATE } from './ModuleEditor.js'
 
 /** Where the chosen section is remembered between visits. */
-const SECTION_KEY = 'plexfixer.settingsSection'
+const SECTION_KEY = 'videofilefixer.settingsSection'
 
 interface FieldProps {
   label: string
@@ -456,7 +456,7 @@ function ModulesSection(props: SettingsPanelProps): React.JSX.Element {
       </div>
 
       <p className="muted modules-footnote">
-        The checks and repairs above ship with PlexFixer. They can be switched off, but not edited or deleted — they
+        The checks and repairs above ship with Video File Fixer. They can be switched off, but not edited or deleted — they
         are part of the app rather than part of your settings, so there would be nowhere to keep a change to one.
       </p>
 
@@ -551,7 +551,7 @@ function ServicesSection(props: SettingsPanelProps): React.JSX.Element {
       <h3>Services</h3>
       <p className="section-hint">
         If you run Radarr or Sonarr, they already know what every file in your library is — they put it there.
-        That is a better answer than the one PlexFixer gets by reading a title out of a file name, and it is
+        That is a better answer than the one Video File Fixer gets by reading a title out of a file name, and it is
         why these are asked first when they are switched on. Bazarr is the same idea for subtitles: it already
         has your accounts, your languages and your scoring. Nothing here is required; without any of them,
         titles come from themoviedb.org and subtitles from OpenSubtitles, as before.
@@ -587,7 +587,7 @@ function ServicesSection(props: SettingsPanelProps): React.JSX.Element {
         name="Bazarr"
         example="http://nas:6767"
         hint="Subtitles. The address you open it at, and the key from Settings → General inside Bazarr."
-        where="Asking Bazarr is asking every provider you have set up in it, under your own languages and scoring, instead of asking OpenSubtitles directly. It saves the subtitle into the film’s own folder and answers with nothing, so PlexFixer waits for the file to appear and reads what actually arrived — up to a minute, and it says so if nothing does."
+        where="Asking Bazarr is asking every provider you have set up in it, under your own languages and scoring, instead of asking OpenSubtitles directly. It saves the subtitle into the film’s own folder and answers with nothing, so Video File Fixer waits for the file to appear and reads what actually arrived — up to a minute, and it says so if nothing does."
         toggleLabel="Look for subtitles here instead"
         url={settings.bazarrUrl}
         apiKey={settings.bazarrApiKey}
@@ -598,7 +598,7 @@ function ServicesSection(props: SettingsPanelProps): React.JSX.Element {
       />
 
       <p className="section-hint">
-        Addresses typed here are the only outside addresses PlexFixer will reach besides the ones built into
+        Addresses typed here are the only outside addresses Video File Fixer will reach besides the ones built into
         it. They are read from your saved settings when a request is made, never passed in alongside one — so
         naming Radarr on one port does not let anything reach a different service on another.
       </p>
@@ -621,7 +621,7 @@ function MetadataSection(props: SettingsPanelProps): React.JSX.Element {
 
       <Field
         label="themoviedb.org"
-        hint="Your own, not one shipped with PlexFixer. TMDB gives these away for the asking and asks that they not be passed around — which rules out putting one inside a program anybody can open."
+        hint="Your own, not one shipped with Video File Fixer. TMDB gives these away for the asking and asks that they not be passed around — which rules out putting one inside a program anybody can open."
       >
         <input
           type="password"
@@ -635,7 +635,7 @@ function MetadataSection(props: SettingsPanelProps): React.JSX.Element {
 
       <p className="section-hint">
         {credential === undefined
-          ? 'Either of the two will do, and PlexFixer works out which you pasted. Without one, everything on the metadata screen still works — you just fill it in yourself.'
+          ? 'Either of the two will do, and Video File Fixer works out which you pasted. Without one, everything on the metadata screen still works — you just fill it in yourself.'
           : credential.kind === 'token'
             ? 'That is a read access token, and it is sent as a header rather than in the address. Searching sends the title you typed and nothing else about the file.'
             : 'That is an API key, and it is sent in the address. Searching sends the title you typed and nothing else about the file.'}
@@ -643,7 +643,7 @@ function MetadataSection(props: SettingsPanelProps): React.JSX.Element {
       <p className="section-hint">
         Both are free, on <code>themoviedb.org</code> → your account → Settings → API, where they are listed as
         <strong> API Key</strong> and <strong>API Read Access Token</strong>. Either works; you do not need both.
-        PlexFixer is not endorsed by or affiliated with TMDB.
+        Video File Fixer is not endorsed by or affiliated with TMDB.
       </p>
     </section>
   )
@@ -823,7 +823,7 @@ function SubtitlesSection(props: SettingsPanelProps): React.JSX.Element {
       </Field>
       <p className="section-hint">
         Worth knowing before you type it: this goes into <code>settings.json</code> in the clear, like every other
-        credential here, because PlexFixer has no keychain integration. It is an account for downloading subtitles,
+        credential here, because Video File Fixer has no keychain integration. It is an account for downloading subtitles,
         which is about the lowest-value password there is — and it is still a password. Leave it empty and
         everything else on this screen still works; only downloading needs it.
       </p>
@@ -872,17 +872,17 @@ function SubtitlesSection(props: SettingsPanelProps): React.JSX.Element {
           ))}
         </select>
       </Field>
-      <p className="section-hint">{local ? 'Nothing leaves this machine, and there is nothing to pay for. It wants two files — whisper.cpp itself and a model — and PlexFixer will fetch both. It is slow in proportion to how good a model you give it, and much faster on a graphics card.' : speech?.summary}</p>
+      <p className="section-hint">{local ? 'Nothing leaves this machine, and there is nothing to pay for. It wants two files — whisper.cpp itself and a model — and Video File Fixer will fetch both. It is slow in proportion to how good a model you give it, and much faster on a graphics card.' : speech?.summary}</p>
 
       {local ? (
         <>
-          <Field label="Build" hint="whisper.cpp itself. PlexFixer will download and unpack one into its own folder — nothing is installed system-wide.">
+          <Field label="Build" hint="whisper.cpp itself. Video File Fixer will download and unpack one into its own folder — nothing is installed system-wide.">
             <WhisperBuild
               binaryPath={settings.whisperPath}
               onChoose={(path) => set({ whisperPath: path })}
             />
           </Field>
-          <Field label="Whisper binary" hint="Where the chosen build is. Fill this in by hand to use a whisper-cli of your own; empty means whichever one PlexFixer found.">
+          <Field label="Whisper binary" hint="Where the chosen build is. Fill this in by hand to use a whisper-cli of your own; empty means whichever one Video File Fixer found.">
             <input
               type="text"
               value={settings.whisperPath}
@@ -892,7 +892,7 @@ function SubtitlesSection(props: SettingsPanelProps): React.JSX.Element {
             />
             <button onClick={() => props.onPickBinary('whisper')}>Choose…</button>
           </Field>
-          <Field label="Model" hint="Nothing installs one of these, so PlexFixer will fetch it. The large models are markedly better at accents and at names, and markedly slower.">
+          <Field label="Model" hint="Nothing installs one of these, so Video File Fixer will fetch it. The large models are markedly better at accents and at names, and markedly slower.">
             <WhisperModels
               modelPath={settings.whisperModelPath}
               onChoose={(path) => set({ whisperModelPath: path })}
@@ -929,7 +929,7 @@ function SubtitlesSection(props: SettingsPanelProps): React.JSX.Element {
               onChange={(event) => set({ subtitleTranscriptionCredential: event.target.value })}
             />
           </Field>
-          <Field label="Endpoint" hint={`Blank uses ${speech?.defaultEndpoint ?? 'the service’s own address'}. Whatever is here is an address PlexFixer will talk to, and the only way to add one.`}>
+          <Field label="Endpoint" hint={`Blank uses ${speech?.defaultEndpoint ?? 'the service’s own address'}. Whatever is here is an address Video File Fixer will talk to, and the only way to add one.`}>
             <input
               type="text"
               value={settings.subtitleTranscriptionEndpoint}
@@ -1000,7 +1000,7 @@ function SubtitlesSection(props: SettingsPanelProps): React.JSX.Element {
       ) : null}
       <Field
         label="Endpoint"
-        hint={`Blank uses ${engine?.defaultEndpoint ?? ''}. Whatever is here is an address PlexFixer will talk to, and the only way to add one.`}
+        hint={`Blank uses ${engine?.defaultEndpoint ?? ''}. Whatever is here is an address Video File Fixer will talk to, and the only way to add one.`}
       >
         <input
           type="text"
@@ -1042,7 +1042,7 @@ function LanguagesSection(props: SettingsPanelProps): React.JSX.Element {
     <section>
       <h3>Languages</h3>
       <p className="section-hint">
-        These drive which audio and subtitle tracks are marked as default. PlexFixer treats the video track’s own
+        These drive which audio and subtitle tracks are marked as default. Video File Fixer treats the video track’s own
         language tag as the file’s primary language; when the video track has no tag, the preferred audio language
         below decides.
       </p>
@@ -1579,7 +1579,7 @@ function OutputSection(props: SettingsPanelProps): React.JSX.Element {
       <Field
         label="Originals"
         inline
-        hint={`Moved to a "${'.plexfixer-backups'}" folder beside the file rather than deleted.`}
+        hint={`Moved to a "${'.videofilefixer-backups'}" folder beside the file rather than deleted.`}
       >
         <input
           type="checkbox"
@@ -1836,7 +1836,7 @@ function RemoteSection({
   const test = useCallback(async () => {
     setTesting(true)
     try {
-      setCheck(await window.plexfixer.remote.check())
+      setCheck(await window.videofilefixer.remote.check())
     } catch (error) {
       setCheck(asFailure(error))
     } finally {
@@ -1852,7 +1852,7 @@ function RemoteSection({
     try {
       // The fingerprints on screen go with the request: what gets recorded is
       // the key that was looked at, not whatever answers a moment later.
-      setCheck(await window.plexfixer.remote.trustHost(check?.fingerprints ?? []))
+      setCheck(await window.videofilefixer.remote.trustHost(check?.fingerprints ?? []))
     } catch (error) {
       setCheck(asFailure(error))
     } finally {
@@ -1865,7 +1865,7 @@ function RemoteSection({
       <h3>Remote host</h3>
       <p className="section-hint">
         Run ffprobe and ffmpeg on the machine that holds the files, over SSH. A remux copies every byte: across a
-        mounted share that is two network trips per byte, and on the machine itself it is one local copy. PlexFixer
+        mounted share that is two network trips per byte, and on the machine itself it is one local copy. Video File Fixer
         uses your own <code>ssh</code>, so your keys, your <code>~/.ssh/config</code> and your known hosts apply — and
         it never asks for a password, so key-based login has to work on its own.
       </p>
@@ -1925,7 +1925,7 @@ function RemoteSection({
               <button
                 onClick={() => {
                   void (async () => {
-                    const path = await window.plexfixer.remote.pickKeyFile()
+                    const path = await window.videofilefixer.remote.pickKeyFile()
                     if (path) onChange({ remoteKeyPath: path })
                   })()
                 }}

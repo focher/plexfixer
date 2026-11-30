@@ -1,5 +1,5 @@
 /**
- * Shared domain types for PlexFixer.
+ * Shared domain types for Video File Fixer.
  *
  * These are used by the main process (analysis + job execution), the preload
  * bridge and the renderer. Keep this file dependency-free so the pure analysis
@@ -1231,7 +1231,7 @@ export interface RemoteEntry {
   path: string
   isDirectory: boolean
   sizeBytes?: number
-  /** True for a file PlexFixer would scan. */
+  /** True for a file Video File Fixer would scan. */
   isMedia?: boolean
 }
 

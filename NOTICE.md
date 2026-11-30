@@ -1,11 +1,11 @@
 # Third-party components
 
-PlexFixer's own source is MIT licensed. The binaries it bundles are not, and
+Video File Fixer's own source is MIT licensed. The binaries it bundles are not, and
 they are listed here with their sources.
 
 ## FFmpeg
 
-PlexFixer bundles `ffmpeg` and `ffprobe` as **separate executables**, invoked as
+Video File Fixer bundles `ffmpeg` and `ffprobe` as **separate executables**, invoked as
 subprocesses. They are not linked into the application and no FFmpeg code is
 compiled into it.
 
@@ -37,12 +37,12 @@ and only one of them turned out to be redistributable.
 
 ## mp4v2 (`mp4tags`)
 
-PlexFixer bundles `mp4tags`, built from [mp4v2](https://github.com/enzo1982/mp4v2)
+Video File Fixer bundles `mp4tags`, built from [mp4v2](https://github.com/enzo1982/mp4v2)
 v2.1.3, as a **separate executable** invoked as a subprocess. No mp4v2 code is
 linked into the application.
 
 mp4v2 is distributed under the **Mozilla Public License 1.1**, which is in the
-source archive as `COPYING`. The exact source PlexFixer compiles is pinned in
+source archive as `COPYING`. The exact source Video File Fixer compiles is pinned in
 `scripts/lib/mp4tags.mjs` — one release tarball, checked against a SHA-256
 before anything is built from it — and is available from the release page
 above.
@@ -69,7 +69,7 @@ GPL-licensed material.
 
 ## dovi_tool
 
-PlexFixer bundles `dovi_tool`, which converts a Dolby Vision profile 7 stream
+Video File Fixer bundles `dovi_tool`, which converts a Dolby Vision profile 7 stream
 to profile 8.1 — discarding the enhancement layer and rewriting the RPU. It is
 the only program that does this; nothing in FFmpeg writes Dolby Vision
 metadata. It is run as a subprocess like the others, and the app works without
@@ -90,7 +90,7 @@ downloaded at build time by `npm run fetch:ffmpeg`.
 
 ## qt-faststart
 
-PlexFixer also bundles `qt-faststart`, which moves an MP4's index to the front
+Video File Fixer also bundles `qt-faststart`, which moves an MP4's index to the front
 in one read and one write — the job ffmpeg does by remuxing the file and then
 rewriting the whole of it a second time. It is run as a subprocess like the
 others, and the app works without it.
@@ -108,16 +108,20 @@ licence obligation.
 
 Compiling it needs a C compiler on the machine that fetches: Apple's clang
 covers both macOS architectures from one Mac, and Windows uses the MSVC that
-building PlexFixer already requires. A machine without one simply does not get
+building Video File Fixer already requires. A machine without one simply does not get
 it, and ffmpeg moves the index instead.
 
 ### Withdraw the 0.1.1 macOS arm64 artifacts
 
-PlexFixer **0.1.1** shipped a macOS arm64 FFmpeg configured `--enable-gpl
+Version **0.1.1** shipped a macOS arm64 FFmpeg configured `--enable-gpl
 --enable-nonfree`, taken from `eugeneware/ffmpeg-static` `b6.1.1`. A nonfree
 build may be used but **not redistributed**, so `PlexFixer-0.1.1-arm64.dmg` and
 `PlexFixer-0.1.1-arm64-mac.zip` should not be distributed further. The x64
 artifacts from that release are unaffected.
+
+Those two files carry the name the project shipped under at the time; this is
+the same program, renamed to Video File Fixer after 0.3.13. The names are left
+as they were published so that a copy in hand can still be recognised.
 
 0.1.2 replaces both macOS architectures with the GPL builds listed above and
 carries no nonfree code.

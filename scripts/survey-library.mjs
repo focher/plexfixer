@@ -35,7 +35,7 @@ const MEDIA_EXTENSIONS = new Set([
 
 const argv = process.argv.slice(2)
 const roots = []
-let jsonPath = 'plexfixer-survey.json'
+let jsonPath = 'video-file-fixer-survey.json'
 let allFiles = false
 let verbose = false
 let concurrency = Math.max(2, Math.min(8, cpus().length))
@@ -433,7 +433,7 @@ function printSection(title, map) {
   console.log('')
 }
 
-console.log('# PlexFixer library survey')
+console.log('# Video File Fixer library survey')
 console.log('')
 console.log(`generated    ${new Date().toISOString()}`)
 console.log(`host         ${platform()}-${arch()}`)

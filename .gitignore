@@ -7,9 +7,9 @@ release/
 *.tsbuildinfo
 
 # Secrets
-plexfixer.env
+video-file-fixer.env
 # Signs update packages; losing it means no client can verify an update.
-plexfixer-updater.key
+video-file-fixer-updater.key
 .env
 .env.*
 

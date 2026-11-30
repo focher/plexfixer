@@ -8,7 +8,7 @@
 
 export function readPref(key: string): boolean {
   try {
-    return localStorage.getItem(`plexfixer.${key}`) === 'true'
+    return localStorage.getItem(`videofilefixer.${key}`) === 'true'
   } catch {
     return false
   }
@@ -16,7 +16,7 @@ export function readPref(key: string): boolean {
 
 export function writePref(key: string, value: boolean): void {
   try {
-    localStorage.setItem(`plexfixer.${key}`, String(value))
+    localStorage.setItem(`videofilefixer.${key}`, String(value))
   } catch {
     /* not worth surfacing */
   }
@@ -28,7 +28,7 @@ export function writePref(key: string, value: boolean): void {
  */
 export function readText(key: string): string | undefined {
   try {
-    return localStorage.getItem(`plexfixer.${key}`) ?? undefined
+    return localStorage.getItem(`videofilefixer.${key}`) ?? undefined
   } catch {
     return undefined
   }
@@ -36,7 +36,7 @@ export function readText(key: string): string | undefined {
 
 export function writeText(key: string, value: string): void {
   try {
-    localStorage.setItem(`plexfixer.${key}`, value)
+    localStorage.setItem(`videofilefixer.${key}`, value)
   } catch {
     /* not worth surfacing */
   }

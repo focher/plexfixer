@@ -99,7 +99,7 @@ let dir: string
 const host = localHost()
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'plexfixer-mkv-'))
+  dir = await mkdtemp(join(tmpdir(), 'videofilefixer-mkv-'))
 })
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true })

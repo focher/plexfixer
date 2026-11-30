@@ -19,7 +19,7 @@ import { localHost } from './node-host.js'
 let dir: string
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'plexfixer-progress-'))
+  dir = await mkdtemp(join(tmpdir(), 'videofilefixer-progress-'))
 })
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true })

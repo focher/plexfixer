@@ -3,7 +3,7 @@
  *
  * SSH's first-connection question — "the authenticity of this host can't be
  * established, do you want to continue?" — has to be asked somewhere, and a
- * batch-mode connection cannot ask it. So PlexFixer asks it in the connection
+ * batch-mode connection cannot ask it. So Video File Fixer asks it in the connection
  * test: the key the host offers is fetched, its fingerprint is shown, and only
  * an explicit press writes it to `~/.ssh/known_hosts`.
  *
@@ -19,7 +19,7 @@ import { assertHost, type SshTarget } from './ssh.js'
 /**
  * What recording a host key needs from the machine it is running on.
  *
- * `known_hosts` is the one file outside its own directory that PlexFixer
+ * `known_hosts` is the one file outside its own directory that Video File Fixer
  * writes to, so it is addressed by name here rather than by a path, and each
  * shell decides what that means.
  */
@@ -222,7 +222,7 @@ export async function trustHost(
       fingerprints,
       problem: `There is already a key for ${knownHostsName(resolved)}, and it is not the one the host is offering now.`,
       hint:
-        'Either that machine was rebuilt, or something else is answering at that address. PlexFixer will not ' +
+        'Either that machine was rebuilt, or something else is answering at that address. Video File Fixer will not ' +
         `overwrite it for you: once you are sure which it is, run \`ssh-keygen -R ${knownHostsName(resolved)}\` and test again.`
     }
   }
@@ -232,7 +232,7 @@ export async function trustHost(
       ok: false,
       fingerprints,
       problem: `The fingerprint of the key ${resolved.hostname} offered could not be worked out.`,
-      hint: 'PlexFixer will not record a key it cannot show you. Connect once from a terminal instead — `ssh <host>`.'
+      hint: 'Video File Fixer will not record a key it cannot show you. Connect once from a terminal instead — `ssh <host>`.'
     }
   }
 

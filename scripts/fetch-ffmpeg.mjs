@@ -329,7 +329,7 @@ async function addDoviTool(platformKey, outputDir, workDir, force) {
 async function fetchTarget(platformKey, { force, allowNonfree }) {
   const target = TARGETS[platformKey]
   if (!target) {
-    console.log(`\n${platformKey}: no source configured — PlexFixer will use ffmpeg from PATH.`)
+    console.log(`\n${platformKey}: no source configured — Video File Fixer will use ffmpeg from PATH.`)
     return
   }
 
@@ -347,7 +347,7 @@ async function fetchTarget(platformKey, { force, allowNonfree }) {
   }
 
   await mkdir(outputDir, { recursive: true })
-  const workDir = await mkdtemp(join(tmpdir(), 'plexfixer-ffmpeg-'))
+  const workDir = await mkdtemp(join(tmpdir(), 'videofilefixer-ffmpeg-'))
 
   try {
     // Always, even when the binaries above were already here: qt-faststart is
@@ -452,7 +452,7 @@ for (const key of keys) {
 if (failures.length > 0) {
   console.error(`\n${failures.length} target(s) could not be fetched:`)
   for (const failure of failures) console.error(`  ${failure}`)
-  console.error('PlexFixer falls back to ffmpeg on PATH for those platforms.')
+  console.error('Video File Fixer falls back to ffmpeg on PATH for those platforms.')
   process.exitCode = 1
 } else {
   console.log('\nDone.')

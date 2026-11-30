@@ -22,7 +22,7 @@ import {
 let dir: string
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'plexfixer-out-'))
+  dir = await mkdtemp(join(tmpdir(), 'videofilefixer-out-'))
 })
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true })
@@ -265,7 +265,7 @@ describe('redirectOutput', () => {
   // only once it has been re-probed. Redirecting it must not disturb the
   // input, and when a file is repaired back over itself the two are the
   // same string.
-  const scratch = '/m/.plexfixer-1-Episode.mp4'
+  const scratch = '/m/.videofilefixer-1-Episode.mp4'
 
   it('redirects only the output when the input is the same file', () => {
     const args = ['-i', '/m/Episode.mp4', '-c:v', 'copy', '-y', '/m/Episode.mp4']

@@ -204,7 +204,7 @@ export function buildRepairCommand(options: BuildCommandOptions): BuiltCommand {
   // Global options come before the input, which is why this is decided here
   // rather than beside the filter that needs it.
   const vulkan = plan.videoTranscode?.dolbyVisionToHdr10
-    ? ['-init_hw_device', 'vulkan=plexfixer', '-filter_hw_device', 'plexfixer']
+    ? ['-init_hw_device', 'vulkan=videofilefixer', '-filter_hw_device', 'videofilefixer']
     : []
 
   // Every retimed subtitle is its own input, so each can be mapped in place of
@@ -533,7 +533,7 @@ export function buildRepairCommand(options: BuildCommandOptions): BuiltCommand {
       `-metadata:s:a:${compatAudioOrdinal}`,
       `language=${languageForContainer(spec.language, outputContainer)}`,
       `-metadata:s:a:${compatAudioOrdinal}`,
-      `title=AAC ${spec.channels > 2 ? `${spec.channels}ch` : 'Stereo'} (PlexFixer)`,
+      `title=AAC ${spec.channels > 2 ? `${spec.channels}ch` : 'Stereo'} (Video File Fixer)`,
       `-disposition:a:${compatAudioOrdinal}`,
       'default'
     )

@@ -38,14 +38,14 @@ import {
 
 /** What a drag is carrying. Sent as plain text: custom MIME types are patchy in webviews. */
 interface Payload {
-  plexfixer: 'subject' | 'fix' | 'move'
+  videofilefixer: 'subject' | 'fix' | 'move'
   value: string
 }
 
 function readPayload(event: React.DragEvent): Payload | undefined {
   try {
     const parsed: unknown = JSON.parse(event.dataTransfer.getData('text/plain'))
-    if (typeof parsed === 'object' && parsed !== null && 'plexfixer' in parsed) return parsed as Payload
+    if (typeof parsed === 'object' && parsed !== null && 'videofilefixer' in parsed) return parsed as Payload
   } catch {
     /* something else was dragged in; ignore it */
   }
@@ -117,9 +117,9 @@ export default function RuleBlocks({
     setDragOver(undefined)
     const payload = readPayload(event)
     if (!payload) return
-    if (payload.plexfixer === 'subject' && into === 'when') addSubject(payload.value, at)
-    if (payload.plexfixer === 'fix' && into === 'fix') add(payload.value)
-    if (payload.plexfixer === 'move' && into === 'when') {
+    if (payload.videofilefixer === 'subject' && into === 'when') addSubject(payload.value, at)
+    if (payload.videofilefixer === 'fix' && into === 'fix') add(payload.value)
+    if (payload.videofilefixer === 'move' && into === 'when') {
       move(Number(payload.value), at ?? script.conditions.length)
     }
   }
@@ -160,7 +160,7 @@ export default function RuleBlocks({
                 condition={condition}
                 onEdit={(operator, value) => edit(index, operator, value)}
                 onRemove={() => remove(index)}
-                onDragStart={(event) => setPayload(event, { plexfixer: 'move', value: String(index) })}
+                onDragStart={(event) => setPayload(event, { videofilefixer: 'move', value: String(index) })}
                 onDropBefore={(event) => dropped(event, 'when', index)}
               />
             ))
@@ -277,7 +277,7 @@ export default function RuleBlocks({
                 label={subject.name}
                 hint={subject.describe}
                 onAdd={() => addSubject(subject.name)}
-                onDragStart={(event) => setPayload(event, { plexfixer: 'subject', value: subject.name })}
+                onDragStart={(event) => setPayload(event, { videofilefixer: 'subject', value: subject.name })}
               />
             ))}
           </React.Fragment>
@@ -291,7 +291,7 @@ export default function RuleBlocks({
             hint={fix.describe}
             disabled={script.fixes.includes(fix.name)}
             onAdd={() => add(fix.name)}
-            onDragStart={(event) => setPayload(event, { plexfixer: 'fix', value: fix.name })}
+            onDragStart={(event) => setPayload(event, { videofilefixer: 'fix', value: fix.name })}
           />
         ))}
       </aside>

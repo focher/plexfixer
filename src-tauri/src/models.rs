@@ -41,7 +41,7 @@ use tokio::io::AsyncWriteExt;
 use crate::net::{under_host, url_lite};
 
 /// The event a model download reports progress on.
-const MODEL_PROGRESS: &str = "plexfixer://model-progress";
+const MODEL_PROGRESS: &str = "videofilefixer://model-progress";
 
 /// Where the models come from. A prefix, ending at the file name.
 const REPOSITORY: &str = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/";

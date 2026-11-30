@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest'
 import { summarizeToolFailure } from '@shared/plex/tool-failure.js'
 
 const REAL_FAILURE = [
-  'C:\\Users\\USER\\AppData\\Local\\PlexFixer\\resources\\bin\\win32-x64\\ffprobe.exe exited with an error (exit 1):',
+  'C:\\Users\\USER\\AppData\\Local\\Video File Fixer\\resources\\bin\\win32-x64\\ffprobe.exe exited with an error (exit 1):',
   '[aac @ 000001bbc3e450c0] skip_data_stream_element: Input buffer exhausted before END element found',
   'Z:\\Movies\\Train Dreams (2025)\\film.m4v: Invalid data found when processing input'
 ].join('\n')

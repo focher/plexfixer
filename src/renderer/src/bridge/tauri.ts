@@ -1,5 +1,5 @@
 /**
- * The Tauri backing for `window.plexfixer`.
+ * The Tauri backing for `window.videofilefixer`.
  *
  * The UI knows one API, the one `src/preload/index.ts` has always exposed. On
  * Electron the preload script installs it; under Tauri there is no preload, so
@@ -304,7 +304,7 @@ async function workshop(): Promise<Workshop | { problem: string }> {
  * a listener registered when a button is pressed misses the first event.
  */
 const modelProgress = emitter<ModelProgress>()
-subscribe<ModelProgress>('plexfixer://model-progress', (progress) => modelProgress.emit(progress))
+subscribe<ModelProgress>('videofilefixer://model-progress', (progress) => modelProgress.emit(progress))
 
 /**
  * The same, for installing a whisper.cpp build.
@@ -315,12 +315,12 @@ subscribe<ModelProgress>('plexfixer://model-progress', (progress) => modelProgre
  * be worse than no bar.
  */
 const buildProgress = emitter<ModelProgress>()
-subscribe<ModelProgress>('plexfixer://whisper-progress', (progress) => buildProgress.emit(progress))
+subscribe<ModelProgress>('videofilefixer://whisper-progress', (progress) => buildProgress.emit(progress))
 
 /** Which part of an install is happening: downloading, extracting, or done. */
 const buildStage = emitter<{ asset: string; stage: 'downloading' | 'extracting' | 'done' }>()
 subscribe<{ asset: string; stage: 'downloading' | 'extracting' | 'done' }>(
-  'plexfixer://whisper-stage',
+  'videofilefixer://whisper-stage',
   (update) => buildStage.emit(update)
 )
 
@@ -639,7 +639,7 @@ function buildApi() {
          */
         download: async (file: string): Promise<{ path: string } | { cancelled: true } | { problem: string }> => {
           const model = whisperModel(file)
-          if (!model) return { problem: `${file} is not one of the models PlexFixer knows.` }
+          if (!model) return { problem: `${file} is not one of the models Video File Fixer knows.` }
           try {
             const path = await invoke<string | null>('model_download', {
               file: model.file,
@@ -691,7 +691,7 @@ function buildApi() {
          */
         install: async (id: string): Promise<{ path: string } | { cancelled: true } | { problem: string }> => {
           const build = whisperBuild(id)
-          if (!build) return { problem: `${id} is not one of the builds PlexFixer knows.` }
+          if (!build) return { problem: `${id} is not one of the builds Video File Fixer knows.` }
           try {
             const path = await invoke<string | null>('whisper_install', {
               tag: build.tag,
@@ -748,7 +748,7 @@ function buildApi() {
           if (!directory) directory = (await far.exec('sh', ['-c', 'echo "$HOME"'])).trim() || '/'
           const extensions = new Set(settings.mediaExtensions.map((ext) => ext.toLowerCase().replace(/^\./, '')))
           const entries = (await far.list(directory))
-            // Dot-entries are PlexFixer's own backups, caches and system
+            // Dot-entries are Video File Fixer's own backups, caches and system
             // clutter; a library folder is not hidden.
             .filter((entry) => !entry.name.startsWith('.'))
             .map((entry) => ({
@@ -1065,7 +1065,7 @@ function buildApi() {
       initialPaths: async (): Promise<string[]> => {
         const argv = await invoke<string[]>('launch_args')
         const launch = parseLaunchArgs(argv)
-        for (const problem of launch.problems) console.error(`plexfixer: ${problem}`)
+        for (const problem of launch.problems) console.error(`videofilefixer: ${problem}`)
         return launch.volumes
       },
       about: async (): Promise<AboutInfo> => {
@@ -1086,9 +1086,9 @@ function buildApi() {
         if (!path) return undefined
         return invoke<string>('save_text', { path, contents })
       },
-      onShowAbout: (listener: () => void): Unsubscribe => subscribe('plexfixer://show-about', listener),
+      onShowAbout: (listener: () => void): Unsubscribe => subscribe('videofilefixer://show-about', listener),
       onOpenPaths: (listener: (paths: string[]) => void): Unsubscribe =>
-        subscribe<string[]>('plexfixer://open-paths', listener),
+        subscribe<string[]>('videofilefixer://open-paths', listener),
       /**
        * Paths dropped on the window.
        *
@@ -1118,14 +1118,14 @@ function buildApi() {
 }
 
 /** The shape the whole UI is written against. */
-export type PlexFixerApi = ReturnType<typeof buildApi>
+export type VideoFileFixerApi = ReturnType<typeof buildApi>
 
 export function installTauriBridge(): void {
   // Copy Path on the right-click menu: the menu is native, the clipboard is
   // the webview's.
-  void subscribe<string>('plexfixer://copy-path', (path) => {
+  void subscribe<string>('videofilefixer://copy-path', (path) => {
     void navigator.clipboard?.writeText(path)
   })
 
-  window.plexfixer = buildApi()
+  window.videofilefixer = buildApi()
 }

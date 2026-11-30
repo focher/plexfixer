@@ -10,13 +10,13 @@ const about: AboutInfo = {
   platform: 'darwin',
   arch: 'arm64',
   systemVersion: '15.1',
-  userDataPath: '/Users/someone/Library/Application Support/PlexFixer'
+  userDataPath: '/Users/someone/Library/Application Support/Video File Fixer'
 }
 
 const environment: EnvironmentInfo = {
   ready: true,
-  ffmpegPath: '/Applications/PlexFixer.app/Contents/Resources/bin/darwin-arm64/ffmpeg',
-  ffprobePath: '/Applications/PlexFixer.app/Contents/Resources/bin/darwin-arm64/ffprobe',
+  ffmpegPath: '/Applications/VideoFileFixer.app/Contents/Resources/bin/darwin-arm64/ffmpeg',
+  ffprobePath: '/Applications/VideoFileFixer.app/Contents/Resources/bin/darwin-arm64/ffprobe',
   ffmpegSource: 'bundled',
   ffprobeSource: 'bundled',
   ffmpegVersion: '7.1',
@@ -57,7 +57,7 @@ describe('shortFfmpegVersion', () => {
 describe('aboutRows', () => {
   it('names the ffmpeg build and where it came from', () => {
     const rows = aboutRows(about, environment)
-    expect(valueOf(rows, 'FFmpeg')).toBe('7.1 (bundled with PlexFixer)')
+    expect(valueOf(rows, 'FFmpeg')).toBe('7.1 (bundled with Video File Fixer)')
     expect(rows.some((row) => row.label === 'Version')).toBe(false)
     expect(valueOf(rows, 'ffmpeg')).toBe(environment.ffmpegPath)
     expect(valueOf(rows, 'Platform')).toBe('macOS 15.1 · arm64')
@@ -94,7 +94,7 @@ describe('aboutRows', () => {
 describe('buildAboutText', () => {
   it('leads with the name and version, then aligns every row', () => {
     const lines = buildAboutText(about, environment).split('\n')
-    expect(lines[0]).toBe('PlexFixer 0.1.10')
+    expect(lines[0]).toBe('Video File Fixer 0.1.10')
     expect(lines[1]).toBe('')
     expect(lines[2]).toBe('Platform           macOS 15.1 · arm64')
     expect(lines).toContain('ffmpeg             ' + environment.ffmpegPath)

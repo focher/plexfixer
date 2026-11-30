@@ -110,7 +110,7 @@ async function describeHostKeyFailure(
       hostKeyChanged: true,
       problem: `The key ${target.host} is offering does not match the one already recorded for it.`,
       hint:
-        'Either that machine was rebuilt, or something else is answering at that address. PlexFixer will not ' +
+        'Either that machine was rebuilt, or something else is answering at that address. Video File Fixer will not ' +
         'accept this for you: once you are sure which it is, remove the old entry with ' +
         `\`ssh-keygen -R ${resolved.port === 22 ? resolved.hostname : `[${resolved.hostname}]:${resolved.port}`}\` and test again.`
     }

@@ -43,7 +43,7 @@ let workDir: string
 
 beforeAll(async () => {
   if (!enabled) return
-  workDir = await mkdtemp(join(tmpdir(), 'plexfixer-it-'))
+  workDir = await mkdtemp(join(tmpdir(), 'videofilefixer-it-'))
 })
 
 afterAll(async () => {

@@ -23,7 +23,7 @@ import { SOURCE, UNAVAILABLE, ensureMp4Tags, haveMp4Tags, toolName } from '../sc
 
 let dir: string
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'plexfixer-mp4tags-'))
+  dir = await mkdtemp(join(tmpdir(), 'videofilefixer-mp4tags-'))
 })
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true })

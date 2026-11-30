@@ -1,7 +1,7 @@
 /**
  * The temporary files a repair writes before it swaps the result into place.
  *
- * ffmpeg writes to `.plexfixer-<tag>-<name>` beside the destination — or into
+ * ffmpeg writes to `.videofilefixer-<tag>-<name>` beside the destination — or into
  * the scratch folder, when one is set — and the runner deletes it on success,
  * failure and cancel. Only a crash, or quitting mid-repair, leaves one behind
  * — a full-size copy of a movie nobody will ever finish. A scan finds them,
@@ -18,8 +18,13 @@
  * its own leftovers: a crashed repair left a full-size copy of a film that
  * nothing would ever sweep, and that the next scan read as a library file.
  * Both forms are matched, so a leftover from an older build is still known.
+ *
+ * The same reasoning covers the old product name. Nothing writes
+ * `.plexfixer-` any more, but a library repaired before the rename may still
+ * hold one, and a name this does not match is a name the scan hands back as a
+ * film to repair.
  */
-const TEMPORARY_NAME = /^\.plexfixer-(?:[0-9a-f]{12}|\d+)-./
+const TEMPORARY_NAME = /^\.(?:videofilefixer|plexfixer)-(?:[0-9a-f]{12}|\d+)-./
 
 /** A repair writes continuously, so a file this recently changed may still be in use. */
 export const TEMPORARY_QUIET_MS = 10 * 60 * 1000

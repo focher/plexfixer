@@ -1,4 +1,4 @@
-//! PlexFixer's native side.
+//! Video File Fixer's native side.
 //!
 //! The split with the Electron build it replaces is deliberate and worth
 //! stating once: **Rust does the things only a native process can do — spawn
@@ -24,6 +24,7 @@ mod whisper;
 
 use serde::Serialize;
 use serde_json::{Map, Value};
+use std::path::Path;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::sync::Mutex;
 
@@ -172,7 +173,7 @@ fn about(app: AppHandle) -> Result<About, String> {
 fn data_file_name(name: &str) -> Result<&'static str, String> {
     match name {
         "backups" => Ok("backups.json"),
-        other => Err(format!("{other} is not one of PlexFixer's data files")),
+        other => Err(format!("{other} is not one of Video File Fixer's data files")),
     }
 }
 
@@ -202,6 +203,52 @@ async fn save_text(path: String, contents: String) -> Result<String, String> {
     Ok(path)
 }
 
+/// The bundle identifier this app used before it was renamed.
+const PREVIOUS_IDENTIFIER: &str = "com.timothyweaver.plexfixer";
+
+/// Carry the previous name's data folder over, the first time this one runs.
+///
+/// The app-data folder is keyed by the bundle identifier, so renaming the app
+/// points it at an empty directory: settings gone, Whisper models to download
+/// again, every saved SSH host key unknown, and a library cache to rebuild.
+/// The old folder is a sibling of the new one on every platform Tauri
+/// supports, so it is found without naming a path for each.
+///
+/// This copies rather than moves, and only when this folder holds no settings
+/// of its own. The old folder is left exactly as it was: if anything here goes
+/// wrong the previous version still starts and still has everything.
+fn adopt_previous_data(data_dir: &Path) {
+    if data_dir.join("settings.json").exists() {
+        return;
+    }
+    let Some(previous) = data_dir.parent().map(|parent| parent.join(PREVIOUS_IDENTIFIER)) else {
+        return;
+    };
+    if previous == data_dir || !previous.is_dir() {
+        return;
+    }
+    // Not a reason to refuse to start. Without it the app opens on defaults,
+    // which is what a new install does, and nothing has been lost.
+    if let Err(error) = copy_tree(&previous, data_dir) {
+        eprintln!("could not carry over the previous data folder: {error}");
+    }
+}
+
+/// Copy a directory tree, leaving anything already at the destination alone.
+fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(to)?;
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let target = to.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            copy_tree(&entry.path(), &target)?;
+        } else if !target.exists() {
+            std::fs::copy(entry.path(), &target)?;
+        }
+    }
+    Ok(())
+}
+
 #[tauri::command]
 fn launch_args() -> Vec<String> {
     std::env::args().skip(1).collect()
@@ -214,13 +261,13 @@ pub fn run() {
     {
         // Two instances writing the same settings file would fight, so a second
         // launch focuses the window already open and hands it the paths it was
-        // given — "plexfixer /some/folder" while running should scan that folder.
+        // given — "videofilefixer /some/folder" while running should scan that folder.
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.unminimize();
                 let _ = window.set_focus();
             }
-            let _ = app.emit("plexfixer://open-paths", argv);
+            let _ = app.emit("videofilefixer://open-paths", argv);
         }));
     }
 
@@ -231,6 +278,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
+            adopt_previous_data(&data_dir);
             app.manage(Store::new(data_dir.join("settings.json")));
             app.manage(EnvironmentCache::default());
             app.manage(process::Processes::default());
@@ -294,5 +342,71 @@ pub fn run() {
             save_text
         ])
         .run(tauri::generate_context!())
-        .expect("error while running PlexFixer");
+        .expect("error while running Video File Fixer");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn scratch(name: &str) -> std::path::PathBuf {
+        let root = std::env::temp_dir().join(format!(
+            "videofilefixer-adopt-{}-{name}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        root
+    }
+
+    #[test]
+    fn carries_the_old_name_s_data_over_on_a_first_run() {
+        let root = scratch("carry");
+        let previous = root.join(PREVIOUS_IDENTIFIER);
+        let current = root.join("com.timothyweaver.videofilefixer");
+        std::fs::create_dir_all(previous.join("models")).unwrap();
+        std::fs::write(previous.join("settings.json"), b"{\"scanRoots\":[\"/Movies\"]}").unwrap();
+        std::fs::write(previous.join("models/base.bin"), b"weights").unwrap();
+        std::fs::create_dir_all(&current).unwrap();
+
+        adopt_previous_data(&current);
+
+        // Settings, and whatever else was in there: a renamed app that starts
+        // on defaults has lost the user's scan roots and every downloaded model.
+        assert_eq!(
+            std::fs::read(current.join("settings.json")).unwrap(),
+            b"{\"scanRoots\":[\"/Movies\"]}"
+        );
+        assert_eq!(std::fs::read(current.join("models/base.bin")).unwrap(), b"weights");
+        // The old folder is left alone, so the previous build still works.
+        assert!(previous.join("settings.json").exists());
+    }
+
+    #[test]
+    fn leaves_settings_this_app_has_already_written() {
+        let root = scratch("keep");
+        let previous = root.join(PREVIOUS_IDENTIFIER);
+        let current = root.join("com.timothyweaver.videofilefixer");
+        std::fs::create_dir_all(&previous).unwrap();
+        std::fs::create_dir_all(&current).unwrap();
+        std::fs::write(previous.join("settings.json"), b"old").unwrap();
+        std::fs::write(current.join("settings.json"), b"current").unwrap();
+
+        adopt_previous_data(&current);
+
+        // Running this twice must not undo a change made since the first run.
+        assert_eq!(std::fs::read(current.join("settings.json")).unwrap(), b"current");
+    }
+
+    #[test]
+    fn does_nothing_when_there_was_no_previous_install() {
+        let root = scratch("fresh");
+        let current = root.join("com.timothyweaver.videofilefixer");
+        std::fs::create_dir_all(&current).unwrap();
+
+        adopt_previous_data(&current);
+
+        assert!(!current.join("settings.json").exists());
+        assert_eq!(std::fs::read_dir(&current).unwrap().count(), 0);
+    }
 }

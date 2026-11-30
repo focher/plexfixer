@@ -82,7 +82,7 @@ export default function RepairDialog({
   const destination = describeDestination(withOutput(settings, override))
 
   const pickFolder = async (): Promise<void> => {
-    const picked = await window.plexfixer.dialog.pickDirectory()
+    const picked = await window.videofilefixer.dialog.pickDirectory()
     if (picked) {
       setFolder(picked)
       setChoice('folder')

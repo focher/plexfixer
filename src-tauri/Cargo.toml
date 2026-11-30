@@ -1,5 +1,5 @@
 [package]
-name = "plexfixer"
+name = "video-file-fixer"
 version = "0.3.13"
 description = "Analyze and fix MKV/M4V media files for reliable Plex direct play"
 authors = ["Timothy Weaver"]
@@ -7,7 +7,7 @@ edition = "2021"
 rust-version = "1.82"
 
 [lib]
-name = "plexfixer_lib"
+name = "video_file_fixer_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

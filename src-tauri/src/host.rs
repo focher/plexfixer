@@ -34,6 +34,10 @@ const SKIP_DIRECTORIES: &[&str] = &[
     ".Trashes",
     "$RECYCLE.BIN",
     "System Volume Information",
+    ".videofilefixer-backups",
+    // The name backups were kept under before the rename. Nothing writes it
+    // any more, but a library that has been repaired before is full of them,
+    // and walking one would list every original in it as a film to repair.
     ".plexfixer-backups",
 ];
 
@@ -148,7 +152,7 @@ pub async fn allowed_binary(app: &AppHandle, command: &str) -> bool {
 /* ------------------------------------------------------------------ *
  * known_hosts
  *
- * The one file outside the app's own directory that PlexFixer writes to, and
+ * The one file outside the app's own directory that Video File Fixer writes to, and
  * only when the user answers SSH's first-connection question. It is addressed
  * by name rather than by a path the caller supplies, so this cannot become a
  * general "append to any file" command.
@@ -241,7 +245,7 @@ pub async fn host_exec(
 ) -> Result<String, String> {
     if !allowed_binary(&app, &command).await {
         return Err(format!(
-            "{command} is not one of the binaries PlexFixer runs. Only the ffmpeg and ffprobe it resolved are."
+            "{command} is not one of the binaries Video File Fixer runs. Only the ffmpeg and ffprobe it resolved are."
         ));
     }
 
@@ -349,7 +353,7 @@ pub async fn host_read_range(path: String, offset: u64, length: u32) -> Result<V
     use tokio::io::AsyncSeekExt;
 
     if length > LONGEST_READ {
-        return Err(format!("{length} bytes is more than PlexFixer reads from a file at once"));
+        return Err(format!("{length} bytes is more than Video File Fixer reads from a file at once"));
     }
 
     let mut file = tokio::fs::File::open(&path)
@@ -511,11 +515,12 @@ mod tests {
     /// A small library tree, built fresh for each test.
     fn tree(name: &str) -> PathBuf {
         let root = std::env::temp_dir().join(format!(
-            "plexfixer-walk-{}-{name}-{}",
+            "videofilefixer-walk-{}-{name}-{}",
             std::process::id(),
             now_ms()
         ));
         std::fs::create_dir_all(root.join("Movies")).unwrap();
+        std::fs::create_dir_all(root.join(".videofilefixer-backups")).unwrap();
         std::fs::create_dir_all(root.join(".plexfixer-backups")).unwrap();
         std::fs::create_dir_all(root.join("@eaDir")).unwrap();
 
@@ -523,7 +528,8 @@ mod tests {
         std::fs::write(root.join("Movies/Alien.M4V"), b"x").unwrap();
         std::fs::write(root.join("Movies/notes.txt"), b"x").unwrap();
         std::fs::write(root.join("Movies/._Alien.m4v"), b"x").unwrap();
-        std::fs::write(root.join(".plexfixer-backups/Old.mkv"), b"x").unwrap();
+        std::fs::write(root.join(".videofilefixer-backups/Old.mkv"), b"x").unwrap();
+        std::fs::write(root.join(".plexfixer-backups/Older.mkv"), b"x").unwrap();
         std::fs::write(root.join("@eaDir/Thumb.mkv"), b"x").unwrap();
         root
     }
@@ -566,8 +572,11 @@ mod tests {
     fn does_not_walk_into_backups_or_system_folders() {
         let root = tree("skips");
         let found = walk_of(&root, true);
-        assert!(!found.iter().any(|name| name.contains(".plexfixer-backups")));
+        assert!(!found.iter().any(|name| name.contains(".videofilefixer-backups")));
         assert!(!found.iter().any(|name| name.contains("@eaDir")));
+        // Libraries repaired before the rename are full of the old folder.
+        // Walking one would offer every original in it as a film to repair.
+        assert!(!found.iter().any(|name| name.contains(".plexfixer-backups")));
     }
 
     #[test]
@@ -584,7 +593,7 @@ mod tests {
         // Skipping them lost entire folders someone had asked to scan.
         let root = tree("symlink");
         let elsewhere = root.parent().unwrap().join(format!(
-            "plexfixer-linked-{}-{}",
+            "videofilefixer-linked-{}-{}",
             std::process::id(),
             SystemTime::now()
                 .duration_since(UNIX_EPOCH)

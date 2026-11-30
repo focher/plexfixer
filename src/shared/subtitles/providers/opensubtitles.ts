@@ -43,7 +43,7 @@ const BASE = 'https://api.opensubtitles.com/api/v1/'
  * do not. Rust sends this; it carries the app's name and nothing about the
  * person using it.
  */
-export const OPENSUBTITLES_USER_AGENT = 'PlexFixer'
+export const OPENSUBTITLES_USER_AGENT = 'Video File Fixer'
 
 /**
  * Where the service splits a language this app treats as one.

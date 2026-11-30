@@ -26,7 +26,7 @@ import type { RepairHost } from '@shared/host.js'
 let dir: string
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'plexfixer-scratch-'))
+  dir = await mkdtemp(join(tmpdir(), 'videofilefixer-scratch-'))
 })
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true })
@@ -185,7 +185,7 @@ describe('promoteFromScratch', () => {
     const promoted = await promoteFromScratch(written, source, source, settings(), recording(host, copies))
 
     // The point of the change: one copy, and its destination is the real
-    // filename. A copy to `.plexfixer-…-Film.mkv` followed by a rename writes
+    // filename. A copy to `.videofilefixer-…-Film.mkv` followed by a rename writes
     // the same bytes but puts a name on the share that is not the film's, and
     // costs a second pass over the directory on a volume that may refuse it.
     expect(copies).toHaveLength(1)

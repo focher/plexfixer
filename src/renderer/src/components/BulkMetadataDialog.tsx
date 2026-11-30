@@ -97,7 +97,7 @@ export default function BulkMetadataDialog({
    * copies of the library.
    */
   const session = useMemo(
-    () => metadataSession({ fetch: (request) => window.plexfixer.metadata.fetch(request) }, settings),
+    () => metadataSession({ fetch: (request) => window.videofilefixer.metadata.fetch(request) }, settings),
     [settings]
   )
   const byPath = useRef(new Map(files.map((file) => [file.path, file])))

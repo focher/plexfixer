@@ -42,7 +42,7 @@ const enabled = Boolean(FFMPEG && FFPROBE)
 
 let dir: string
 beforeAll(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'plexfixer-verify-'))
+  dir = await mkdtemp(join(tmpdir(), 'videofilefixer-verify-'))
 })
 afterAll(async () => {
   if (dir) await rm(dir, { recursive: true, force: true })
@@ -76,7 +76,7 @@ async function flakyFfprobe(name: string, failures: number): Promise<string> {
     path,
     `#!/bin/sh
 case "$*" in
-  *.plexfixer-*)
+  *.videofilefixer-*)
     n=$(cat "${counter}" 2>/dev/null || echo 0)
     n=$((n+1))
     echo "$n" > "${counter}"
@@ -168,7 +168,7 @@ describe.runIf(enabled)('measuring the output a share has not finished writing',
         const answer = await real.stat(target)
         // Only the repair's own temporary file, and only the first time it is
         // asked about — exactly how a share behind on its flushing behaves.
-        if (answer && target.includes('.plexfixer-') && staleAnswers === 0) {
+        if (answer && target.includes('.videofilefixer-') && staleAnswers === 0) {
           staleAnswers += 1
           return { ...answer, sizeBytes: Math.floor(answer.sizeBytes / 3) }
         }

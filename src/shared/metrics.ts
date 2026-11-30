@@ -107,7 +107,7 @@ export function diagnoseMetrics(metrics: JobMetrics | undefined): string[] {
       notes.push(
         `The copy ran at about ${rate} MB/s across a network mount${
           metrics.source?.mount ? ` (${metrics.source.mount})` : ''
-        }. A remux reads and writes every byte, so this is the link speed rather than anything PlexFixer decides. ` +
+        }. A remux reads and writes every byte, so this is the link speed rather than anything Video File Fixer decides. ` +
           'Running the repair on the machine that holds the files is the fix that matters here.'
       )
     } else if (rate < 40) {

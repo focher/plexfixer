@@ -1,7 +1,7 @@
 /**
  * Writing tags without rewriting the file.
  *
- * The mapping between PlexFixer's tag names and mp4tags' flags is the whole of
+ * The mapping between Video File Fixer's tag names and mp4tags' flags is the whole of
  * this module, and a wrong pairing fails in the worst way available: the edit
  * succeeds, the tool reports nothing amiss, and the value lands in a field
  * nothing reads — so the next scan shows the old value and the edit looks like
@@ -42,7 +42,7 @@ describe('the mapping to mp4tags', () => {
 
   it('writes the episode number as -episodeid, not -episode', () => {
     // They are different atoms: -episode writes `tves`, which ffprobe reports
-    // as `episode_sort`, while PlexFixer reads `episode_id`. Using -episode
+    // as `episode_sort`, while Video File Fixer reads `episode_id`. Using -episode
     // would put the number somewhere nothing reads it back from, so the edit
     // would appear to apply and then be gone on the next scan.
     expect(MP4_TAG_FLAGS.episode_id).toBe('-episodeid')

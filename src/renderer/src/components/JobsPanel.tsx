@@ -291,7 +291,7 @@ export default function JobsPanel({
     setSaveFailed(undefined)
     const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')
     try {
-      const path = await onSave(`plexfixer-diagnostics-${stamp}.txt`, diagnostics())
+      const path = await onSave(`videofilefixer-diagnostics-${stamp}.txt`, diagnostics())
       // No path means the save dialog was dismissed, which is an answer.
       if (!path) return
       setSaved(path)

@@ -154,7 +154,7 @@ pub async fn process_start(
 ) -> Result<(), String> {
     if !allowed_binary(&app, &command).await {
         return Err(format!(
-            "{command} is not one of the binaries PlexFixer runs. Only the ffmpeg and ffprobe it resolved are."
+            "{command} is not one of the binaries Video File Fixer runs. Only the ffmpeg and ffprobe it resolved are."
         ));
     }
 
@@ -188,7 +188,7 @@ pub async fn process_start(
         let id = id.clone();
         move |text: String| {
             let _ = app.emit(
-                "plexfixer://process-output",
+                "videofilefixer://process-output",
                 Chunk {
                     id: id.clone(),
                     stream,
@@ -240,7 +240,7 @@ pub async fn process_start(
         };
 
         let _ = handle.emit(
-            "plexfixer://process-ended",
+            "videofilefixer://process-ended",
             Ended {
                 id: watched,
                 code,
@@ -290,7 +290,7 @@ pub async fn process_start_pipeline(
     for stage in &stages {
         if !allowed_binary(&app, &stage.command).await {
             return Err(format!(
-                "{} is not one of the binaries PlexFixer runs. Only the ffmpeg and ffprobe it resolved are.",
+                "{} is not one of the binaries Video File Fixer runs. Only the ffmpeg and ffprobe it resolved are.",
                 stage.command
             ));
         }
@@ -305,7 +305,7 @@ pub async fn process_start_pipeline(
         let app = app.clone();
         move |text: String| {
             let _ = app.emit(
-                "plexfixer://process-output",
+                "videofilefixer://process-output",
                 Chunk {
                     id: id.clone(),
                     stream,
@@ -388,7 +388,7 @@ pub async fn process_start_pipeline(
         let (code, signal_name) = pipeline_outcome(&statuses);
 
         let _ = handle.emit(
-            "plexfixer://process-ended",
+            "videofilefixer://process-ended",
             Ended {
                 id: watched,
                 code,
@@ -508,9 +508,9 @@ mod tests {
     #[test]
     fn a_running_process_can_be_found_by_its_command_line() {
         let table = Processes::default();
-        table.insert("job-1", vec![1], "ffmpeg -i a.mkv /m/.plexfixer-abc-a.mp4".into());
-        table.insert("job-2", vec![2], "ffmpeg -i b.mkv /m/.plexfixer-abc-b.mp4".into());
-        assert_eq!(table.pids_matching("/m/.plexfixer-abc-b.mp4"), vec![2]);
+        table.insert("job-1", vec![1], "ffmpeg -i a.mkv /m/.videofilefixer-abc-a.mp4".into());
+        table.insert("job-2", vec![2], "ffmpeg -i b.mkv /m/.videofilefixer-abc-b.mp4".into());
+        assert_eq!(table.pids_matching("/m/.videofilefixer-abc-b.mp4"), vec![2]);
     }
 
     #[test]

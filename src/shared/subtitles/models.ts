@@ -223,7 +223,7 @@ export interface WhisperBuild {
  * whisper.cpp publishes binaries for Windows and Linux. For macOS it publishes
  * an xcframework for embedding and no command-line build at all, so there is
  * nothing for the app to fetch there and `MAC_INSTRUCTION` is what it says
- * instead. Linux is left out because PlexFixer has no Linux installer either,
+ * instead. Linux is left out because Video File Fixer has no Linux installer either,
  * and a catalogue entry nobody can reach is a catalogue entry nobody tests.
  */
 export const WHISPER_BUILDS: readonly WhisperBuild[] = [
@@ -280,9 +280,9 @@ export function buildsFor(platform: string, arch: string): WhisperBuild[] {
  */
 export function buildAdvice(platform: string): string {
   if (platform === 'darwin') {
-    return `whisper.cpp publishes no command-line build for macOS — an xcframework for embedding is all there is — so there is nothing here to download. Homebrew has one: ${MAC_INSTRUCTION}. PlexFixer will find it afterwards without anything being typed in here.`
+    return `whisper.cpp publishes no command-line build for macOS — an xcframework for embedding is all there is — so there is nothing here to download. Homebrew has one: ${MAC_INSTRUCTION}. Video File Fixer will find it afterwards without anything being typed in here.`
   }
-  return 'whisper.cpp publishes no build PlexFixer can install on this machine. Install or compile whisper-cli yourself and name it below.'
+  return 'whisper.cpp publishes no build Video File Fixer can install on this machine. Install or compile whisper-cli yourself and name it below.'
 }
 
 /** A build already unpacked into the app's own folder. */
@@ -306,7 +306,7 @@ export function describeWhisper(resolved: ResolvedWhisper): string {
     case 'settings':
       return 'Using the binary named below.'
     case 'installed':
-      return 'Using the build PlexFixer installed.'
+      return 'Using the build Video File Fixer installed.'
     case 'path':
       return 'Found one already installed on this machine.'
     default:

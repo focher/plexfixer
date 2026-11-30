@@ -247,7 +247,7 @@ export const RELEASE_NOTES: ReleaseNote[] = [
       {
         title: 'Your library manager is told when a file has been replaced',
         body:
-          'PlexFixer repairs \u201cDune (2021).mkv\u201d into \u201cDune (2021).mp4\u201d and moves the original into the backup ' +
+          'Video File Fixer repairs \u201cDune (2021).mkv\u201d into \u201cDune (2021).mp4\u201d and moves the original into the backup ' +
           'folder. Radarr\u2019s record still points at the .mkv: the film reads as missing, and on its next ' +
           'search Radarr downloads a replacement for a film sitting exactly where it left it. A finished repair ' +
           'now asks Radarr or Sonarr to look at the folder again \u2014 the same thing their own \u201cManual Import\u201d ' +
@@ -259,7 +259,7 @@ export const RELEASE_NOTES: ReleaseNote[] = [
           'Bazarr already has your accounts at every subtitle provider, your languages and your scoring rules. ' +
           'Asking it is asking all of them at once, under settings you decided on once. It does not hand a ' +
           'subtitle back the way a subtitle service does \u2014 it fetches the file into the film\u2019s own folder and ' +
-          'answers with nothing \u2014 so PlexFixer waits for the file to appear and reads what actually arrived, ' +
+          'answers with nothing \u2014 so Video File Fixer waits for the file to appear and reads what actually arrived, ' +
           'and says so plainly if nothing does. A subtitle that was already there is never mistaken for the one ' +
           'just fetched.'
       },
@@ -299,7 +299,7 @@ export const RELEASE_NOTES: ReleaseNote[] = [
         title: 'Failures say what actually went wrong',
         body:
           'ffmpeg and ffprobe narrate as they work: every decoder complains on the way past, and the sentence ' +
-          'naming the real fault is printed last, after all of it. PlexFixer kept the first line and dropped ' +
+          'naming the real fault is printed last, after all of it. Video File Fixer kept the first line and dropped ' +
           'the rest, so the repair above was reported as an AAC decoder warning while \u201cInvalid data found ' +
           'when processing input\u201d sat on the line below it, discarded. A failed check now quotes the verdict ' +
           'and keeps everything printed underneath it.'

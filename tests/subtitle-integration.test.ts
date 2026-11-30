@@ -53,7 +53,7 @@ const EXPECTED_SPEECH = [
 
 beforeAll(async () => {
   if (!enabled) return
-  workDir = await mkdtemp(join(tmpdir(), 'plexfixer-subtitles-'))
+  workDir = await mkdtemp(join(tmpdir(), 'videofilefixer-subtitles-'))
   tonesPath = join(workDir, 'tones.mkv')
 
   await execFileAsync(FFMPEG as string, [

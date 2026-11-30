@@ -1,4 +1,4 @@
-# Build the installers PlexFixer ships.
+# Build the installers Video File Fixer ships.
 #
 # Tauri compiles a native binary, so each platform is built on its own runner.
 # The one exception is macOS: Xcode carries both architectures' SDKs, so a
@@ -16,8 +16,8 @@
 #   APPLE_CERTIFICATE_PASSWORD          its password
 #   APPLE_SIGNING_IDENTITY              e.g. "Developer ID Application: … (TEAMID)"
 #
-# Nothing here notarizes. PlexFixer is signed but deliberately not notarized;
-# the DMG's "Allow PlexFixer to open.command" is the answer to Gatekeeper.
+# Nothing here notarizes. Video File Fixer is signed but deliberately not notarized;
+# the DMG's "Allow Video File Fixer to open.command" is the answer to Gatekeeper.
 #
 # Actions are pinned to a commit rather than a tag. A tag can be moved to point
 # at different code; these jobs hold the signing key, so what runs in them is

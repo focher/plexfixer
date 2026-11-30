@@ -105,7 +105,7 @@ describe.skipIf(files.length === 0)('real files', () => {
 
           if ('patches' in plan && plan.patches.length > 0) {
             // The one write in this test, and it is to a copy of the header.
-            const dir = await mkdtemp(join(tmpdir(), 'plexfixer-real-'))
+            const dir = await mkdtemp(join(tmpdir(), 'videofilefixer-real-'))
             try {
               const furthest = Math.max(...plan.patches.map((patch) => patch.offset + patch.expected.length))
               const copy = await headerCopy(path, furthest + 4096, dir)

@@ -178,7 +178,7 @@ mod tests {
 
     #[test]
     fn finds_qt_faststart_only_beside_ffmpeg() {
-        let dir = std::env::temp_dir().join(format!("plexfixer-locate-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("videofilefixer-locate-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let ffmpeg = dir.join(exe_name("ffmpeg"));
         std::fs::write(&ffmpeg, b"").unwrap();

@@ -30,7 +30,7 @@ let dir: string
 let made: RepairRunner[] = []
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'plexfixer-batch-'))
+  dir = await mkdtemp(join(tmpdir(), 'videofilefixer-batch-'))
   made = []
 })
 afterEach(async () => {

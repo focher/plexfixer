@@ -1,7 +1,7 @@
 /**
  * The cue list: the one shape every subtitle in this app passes through.
  *
- * A subtitle track reaches PlexFixer four ways — pulled out of the film,
+ * A subtitle track reaches Video File Fixer four ways — pulled out of the film,
  * downloaded from a service, transcribed from the audio, or translated from
  * another track — and all four want the same things done to them: shifted,
  * stretched, compared against speech, written back out. So they all become a

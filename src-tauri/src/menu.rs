@@ -8,16 +8,16 @@ use tauri::menu::{Menu, MenuBuilder, MenuItemBuilder, SubmenuBuilder};
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 /// Menu ids. They travel through the event handler as strings.
-const ABOUT: &str = "plexfixer.about";
-const REVEAL: &str = "plexfixer.reveal";
-const COPY_PATH: &str = "plexfixer.copy-path";
+const ABOUT: &str = "videofilefixer.about";
+const REVEAL: &str = "videofilefixer.reveal";
+const COPY_PATH: &str = "videofilefixer.copy-path";
 
 pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
-    // PlexFixer's own About panel, not the system one: it reports the ffmpeg
+    // Video File Fixer's own About panel, not the system one: it reports the ffmpeg
     // in use and the toolchain behind it, which the system panel cannot.
-    let about = MenuItemBuilder::with_id(ABOUT, "About PlexFixer").build(app)?;
+    let about = MenuItemBuilder::with_id(ABOUT, "About Video File Fixer").build(app)?;
 
-    let app_menu = SubmenuBuilder::new(app, "PlexFixer")
+    let app_menu = SubmenuBuilder::new(app, "Video File Fixer")
         .item(&about)
         .separator()
         .services()
@@ -54,7 +54,7 @@ pub fn install<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
         let id = event.id().0.as_str();
         match id {
             ABOUT => {
-                let _ = app.emit("plexfixer://show-about", ());
+                let _ = app.emit("videofilefixer://show-about", ());
             }
             REVEAL | COPY_PATH => {
                 // The path is kept beside the menu because a menu event
@@ -65,7 +65,7 @@ pub fn install<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
                     } else {
                         // The webview has a clipboard; Rust would need a
                         // plugin for one.
-                        let _ = app.emit("plexfixer://copy-path", path);
+                        let _ = app.emit("videofilefixer://copy-path", path);
                     }
                 }
             }

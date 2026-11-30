@@ -2,7 +2,7 @@
  * Building the shareable diagnostic report for a repair.
  *
  * The point is that someone can paste the output somewhere and it answers the
- * obvious follow-up questions on its own: what the file was, what PlexFixer
+ * obvious follow-up questions on its own: what the file was, what Video File Fixer
  * decided and why, the exact ffmpeg command, and what happened step by step.
  * Paths are included verbatim because a report without them is unactionable.
  */
@@ -245,7 +245,7 @@ export function buildFileReport(context: FileReportContext): string {
   const { result, environment, settings } = context
   const out: string[] = []
 
-  out.push('# PlexFixer file report')
+  out.push('# Video File Fixer file report')
   out.push('')
   out.push(`generated  ${new Date().toISOString()}`)
   if (context.appVersion) out.push(`version    ${context.appVersion}`)
@@ -326,7 +326,7 @@ export function buildJobReport(context: ReportContext): string {
   const { job, result, environment } = context
   const out: string[] = []
 
-  out.push(`# PlexFixer repair report`)
+  out.push(`# Video File Fixer repair report`)
   out.push('')
   out.push(`generated  ${new Date().toISOString()}`)
   if (context.appVersion) out.push(`version    ${context.appVersion}`)
@@ -428,7 +428,7 @@ export function buildDiagnosticsReport(context: DiagnosticsContext): string {
   const { about, environment, settings, jobs } = context
   const out: string[] = []
 
-  out.push('# PlexFixer diagnostics')
+  out.push('# Video File Fixer diagnostics')
   out.push('')
   out.push(`generated  ${new Date().toISOString()}`)
   if (context.platform) out.push(`platform   ${context.platform}`)

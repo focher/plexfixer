@@ -1,8 +1,8 @@
 /**
  * A fake machine, so the interface can be looked at without one.
  *
- * PlexFixer's UI only exists inside a Tauri window: everything it draws comes
- * from `window.plexfixer`, and in an ordinary browser that object is not there,
+ * Video File Fixer's UI only exists inside a Tauri window: everything it draws comes
+ * from `window.videofilefixer`, and in an ordinary browser that object is not there,
  * so the first thing `App` does — ask for the settings — throws before anything
  * renders. That makes the interface unreviewable except by building an
  * installer, installing it, and finding a film to point it at.
@@ -38,7 +38,7 @@ import type {
   MediaStream,
   StreamDisposition
 } from '@shared/types.js'
-import type { PlexFixerApi } from './tauri.js'
+import type { VideoFileFixerApi } from './tauri.js'
 
 const NO_FLAGS: StreamDisposition = {
   default: false,
@@ -354,7 +354,7 @@ const ABOUT: AboutInfo = {
   platform: 'darwin',
   arch: 'arm64',
   systemVersion: 'preview',
-  userDataPath: '/preview/Application Support/PlexFixer'
+  userDataPath: '/preview/Application Support/Video File Fixer'
 }
 
 const ENVIRONMENT: EnvironmentInfo = {
@@ -568,7 +568,7 @@ export function installPreviewBridge(): void {
     __preview: { library: () => library(settings) }
   }
 
-  window.plexfixer = api as unknown as PlexFixerApi
+  window.videofilefixer = api as unknown as VideoFileFixerApi
 }
 
 /** The fabricated library, for the harness to load without a scan. */

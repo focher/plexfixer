@@ -24,7 +24,7 @@ describe('posix paths', () => {
 
   it('treats a leading dot as a hidden file, not an extension', () => {
     expect(p.extname('/Volumes/Media/Alien.m4v')).toBe('.m4v')
-    expect(p.extname('/Volumes/Media/.plexfixer-backups')).toBe('')
+    expect(p.extname('/Volumes/Media/.videofilefixer-backups')).toBe('')
     expect(p.extname('/Volumes/Media/Alien')).toBe('')
   })
 

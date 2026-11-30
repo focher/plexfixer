@@ -50,10 +50,10 @@ const endedListeners = new Map<string, (event: EndedEvent) => void>()
 let routing: Promise<void> | undefined
 function startRouting(): Promise<void> {
   routing ??= Promise.all([
-    listen<OutputEvent>('plexfixer://process-output', (message) =>
+    listen<OutputEvent>('videofilefixer://process-output', (message) =>
       outputListeners.get(message.payload.id)?.(message.payload)
     ),
-    listen<EndedEvent>('plexfixer://process-ended', (message) =>
+    listen<EndedEvent>('videofilefixer://process-ended', (message) =>
       endedListeners.get(message.payload.id)?.(message.payload)
     )
   ]).then(() => undefined)

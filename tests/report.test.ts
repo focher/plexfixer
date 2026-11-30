@@ -100,7 +100,7 @@ describe('buildJobReport', () => {
 
   it('still produces a usable report when the analysis is gone', () => {
     const text = buildJobReport({ job: job() })
-    expect(text).toContain('# PlexFixer repair report')
+    expect(text).toContain('# Video File Fixer repair report')
     expect(text).toContain('Done in 3.0s')
     expect(text).not.toContain('## Findings')
   })
@@ -138,7 +138,7 @@ describe('buildFileReport', () => {
       modeSource: 'set on /Media/Anime'
     })
     expect(text).toContain('mode       report (set on /Media/Anime)')
-    expect(text).toContain('# PlexFixer file report')
+    expect(text).toContain('# Video File Fixer file report')
     expect(result.findings.length).toBeGreaterThan(0)
     for (const finding of result.findings) expect(text).toContain(finding.title)
   })

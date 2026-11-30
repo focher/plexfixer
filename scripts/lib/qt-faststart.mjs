@@ -1,13 +1,13 @@
 /**
  * Building `qt-faststart`, the one-pass MP4 index mover, from its own source.
  *
- * PlexFixer bundles ffmpeg, and ffmpeg can move an MP4's index — by remuxing
+ * Video File Fixer bundles ffmpeg, and ffmpeg can move an MP4's index — by remuxing
  * the file and then rewriting the whole thing a second time. `qt-faststart`
  * does the same move in one read and one write, which on a multi-gigabyte file
  * over a share is about half the time. The app uses it when moving the index
  * is the entire repair, and falls back to ffmpeg when it is not there.
  *
- * It is not there in practice. None of the ffmpeg builds PlexFixer downloads
+ * It is not there in practice. None of the ffmpeg builds Video File Fixer downloads
  * ship it — BtbN's Windows archive carries ffmpeg, ffplay and ffprobe and
  * nothing else — so an installed copy of the app never found one, and the
  * whole fast path only ever ran for people who happened to have a Homebrew
@@ -36,7 +36,7 @@ const execFileAsync = promisify(execFile)
  * The source, pinned.
  *
  * `tools/qt-faststart.c` is byte-identical between n8.1.3 and n9.0.2 — the two
- * FFmpeg releases PlexFixer ships binaries from — so one pin covers every
+ * FFmpeg releases Video File Fixer ships binaries from — so one pin covers every
  * platform. It is checksummed like every other download: this one is compiled
  * and put inside a signed installer, which is the strongest reason of all to
  * know exactly what arrived.
@@ -298,7 +298,7 @@ async function compileOnWindows({ source, output, workDir }) {
 
   throw new Error(
     `no C compiler built it (${tried.join(' | ')}). The Visual Studio Build Tools with\n` +
-      '    the C++ workload are what cargo already needs to build PlexFixer on Windows;\n' +
+      '    the C++ workload are what cargo already needs to build Video File Fixer on Windows;\n' +
       '    clang or gcc also work.',
   )
 }

@@ -15,7 +15,7 @@
       library, and is not under the hardened runtime at all.
 
       What the last two cost is the reason to remove them rather than leave
-      them: together they let any local process start PlexFixer with a
+      them: together they let any local process start Video File Fixer with a
       DYLD_INSERT_LIBRARIES of its choosing and run its own code under this
       app's signature.
     -->

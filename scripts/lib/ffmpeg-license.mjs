@@ -5,7 +5,7 @@
  * was built with can be read without running it. One flag decides whether a
  * build may be shipped at all: `--enable-nonfree` produces a binary that is
  * free to use and illegal to redistribute, and nothing about the file says so.
- * PlexFixer 0.1.1 shipped one inside a published macOS DMG.
+ * Video File Fixer 0.1.1 shipped one inside a published macOS DMG.
  *
  * Both the fetch script and the packaging hook use this, so a nonfree build is
  * refused when it arrives and, if one is already sitting in `resources/bin`,

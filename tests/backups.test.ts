@@ -5,7 +5,7 @@ const DAY = 24 * 60 * 60 * 1000
 const NOW = Date.UTC(2026, 10, 13)
 
 const record = (daysOld: number, host = 'this machine'): BackupRecord => ({
-  path: `/lib/.plexfixer-backups/${daysOld}.m4v`,
+  path: `/lib/.videofilefixer-backups/${daysOld}.m4v`,
   original: `/lib/${daysOld}.m4v`,
   createdAt: NOW - daysOld * DAY,
   host
@@ -16,8 +16,8 @@ describe('expiredBackups', () => {
 
   it('removes what is at least as old as the retention period', () => {
     expect(expiredBackups(records, NOW, 7, 'this machine').map((entry) => entry.path)).toEqual([
-      '/lib/.plexfixer-backups/7.m4v',
-      '/lib/.plexfixer-backups/30.m4v'
+      '/lib/.videofilefixer-backups/7.m4v',
+      '/lib/.videofilefixer-backups/30.m4v'
     ])
   })
 

@@ -102,7 +102,7 @@ describe('the command for a profile 5 conversion', () => {
     const { args } = buildRepairCommand({ result, settings: CONVERT, caps: CAPS, outputPath: OUT })
     expect(args.indexOf('-init_hw_device')).toBeGreaterThanOrEqual(0)
     expect(args.indexOf('-init_hw_device')).toBeLessThan(args.indexOf('-i'))
-    expect(valueAfter(args, '-filter_hw_device')).toBe('plexfixer')
+    expect(valueAfter(args, '-filter_hw_device')).toBe('videofilefixer')
   })
 
   it('tags the output BT.2020 PQ, or players show HDR10 as washed-out SDR', () => {

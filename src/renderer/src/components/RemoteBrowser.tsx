@@ -45,7 +45,7 @@ export default function RemoteBrowser({
   const load = useCallback(async (path?: string) => {
     setLoading(true)
     try {
-      const next = await window.plexfixer.remote.list(path)
+      const next = await window.videofilefixer.remote.list(path)
       setListing(next)
       setTyped(next.path)
       // What was ticked belongs to the folder it was ticked in.

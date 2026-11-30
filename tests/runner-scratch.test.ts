@@ -38,7 +38,7 @@ const enabled = Boolean(FFMPEG && FFPROBE)
 
 let dir: string
 beforeAll(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'plexfixer-runner-scratch-'))
+  dir = await mkdtemp(join(tmpdir(), 'videofilefixer-runner-scratch-'))
 })
 afterAll(async () => {
   if (dir) await rm(dir, { recursive: true, force: true })
@@ -298,14 +298,14 @@ describe.runIf(enabled)('repairing through a scratch folder', () => {
 
     // A full-size file from a repair that crashed. Nothing else would ever
     // look in here, so this is the only thing that clears it.
-    const abandoned = join(scratch, '.plexfixer-aaaaaaaaaaaa-0abcdef-Other.mkv')
+    const abandoned = join(scratch, '.videofilefixer-aaaaaaaaaaaa-0abcdef-Other.mkv')
     await writeFile(abandoned, 'a film nobody will finish')
     const old = new Date(Date.now() - TEMPORARY_QUIET_MS - 60_000)
     await utimes(abandoned, old, old)
 
     // Something written a moment ago may be another session's repair in
     // progress, and must be left alone.
-    const inProgress = join(scratch, '.plexfixer-bbbbbbbbbbbb-0fedcba-Busy.mkv')
+    const inProgress = join(scratch, '.videofilefixer-bbbbbbbbbbbb-0fedcba-Busy.mkv')
     await writeFile(inProgress, 'still being written')
 
     // And a file that is simply somebody else's, which this must never touch.
@@ -321,7 +321,7 @@ describe.runIf(enabled)('repairing through a scratch folder', () => {
     expect(job.state).toBe('done')
     expect(logText(job)).toContain('Removed a leftover file from the scratch folder')
     expect((await readdir(scratch)).sort()).toEqual(
-      ['.plexfixer-bbbbbbbbbbbb-0fedcba-Busy.mkv', 'holiday.mkv'].sort()
+      ['.videofilefixer-bbbbbbbbbbbb-0fedcba-Busy.mkv', 'holiday.mkv'].sort()
     )
   })
 })

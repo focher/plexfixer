@@ -35,7 +35,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   maxHeight: 2160,
 
   // Repairs replace the original; `keepBackups` is what makes that safe —
-  // the original is moved into `.plexfixer-backups/` beside it, not deleted.
+  // the original is moved into `.videofilefixer-backups/` beside it, not deleted.
   outputPlacement: 'in-place',
   outputDirectory: '',
   // Off: a repair writes straight to its destination, and the last step is a

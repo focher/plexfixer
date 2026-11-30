@@ -19,7 +19,7 @@ export interface LibraryEntry {
   scanRoot?: string
 }
 
-const DB_NAME = 'plexfixer'
+const DB_NAME = 'videofilefixer'
 const DB_VERSION = 1
 const STORE = 'files'
 

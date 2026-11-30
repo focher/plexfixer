@@ -55,7 +55,7 @@ beforeEach(() => {
 })
 
 async function inATempDirectory(run: (dir: string) => Promise<void>): Promise<void> {
-  const dir = await mkdtemp(join(tmpdir(), 'plexfixer-move-'))
+  const dir = await mkdtemp(join(tmpdir(), 'videofilefixer-move-'))
   try {
     await run(dir)
   } finally {

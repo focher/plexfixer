@@ -145,8 +145,8 @@ describe('a running process', () => {
     const ids = invoked.filter((call) => call.command === 'process_start').map((call) => call.args.id as string)
     expect(ids).toHaveLength(2)
 
-    emit('plexfixer://process-output', { id: ids[0], stream: 'stdout', text: 'progress=continue\n' })
-    emit('plexfixer://process-output', { id: ids[1], stream: 'stdout', text: 'frame=12\n' })
+    emit('videofilefixer://process-output', { id: ids[0], stream: 'stdout', text: 'progress=continue\n' })
+    emit('videofilefixer://process-output', { id: ids[1], stream: 'stdout', text: 'frame=12\n' })
 
     expect(mine).toEqual(['progress=continue\n'])
     expect(theirs).toEqual(['frame=12\n'])
@@ -163,8 +163,8 @@ describe('a running process', () => {
     await settle()
     const id = invoked.find((call) => call.command === 'process_start')?.args.id as string
 
-    emit('plexfixer://process-output', { id, stream: 'stderr', text: 'Invalid data\n' })
-    emit('plexfixer://process-output', { id, stream: 'stdout', text: 'progress=end\n' })
+    emit('videofilefixer://process-output', { id, stream: 'stderr', text: 'Invalid data\n' })
+    emit('videofilefixer://process-output', { id, stream: 'stdout', text: 'progress=end\n' })
 
     expect(out).toEqual(['progress=end\n'])
     expect(err).toEqual(['Invalid data\n'])
@@ -176,7 +176,7 @@ describe('a running process', () => {
     await settle()
     const id = invoked.find((call) => call.command === 'process_start')?.args.id as string
 
-    emit('plexfixer://process-ended', { id, code: 0 })
+    emit('videofilefixer://process-ended', { id, code: 0 })
     await expect(child.closed).resolves.toEqual({ code: 0, signalName: undefined })
   })
 
@@ -186,12 +186,12 @@ describe('a running process', () => {
     await settle()
     const id = invoked.find((call) => call.command === 'process_start')?.args.id as string
 
-    emit('plexfixer://process-ended', { id, code: null, signalName: 'SIGTERM' })
+    emit('videofilefixer://process-ended', { id, code: null, signalName: 'SIGTERM' })
     await expect(child.closed).resolves.toEqual({ code: null, signalName: 'SIGTERM' })
   })
 
   it('rejects when the binary will not start, rather than waiting forever', async () => {
-    invokeError = new Error('/bin/ffmpeg is not one of the binaries PlexFixer runs.')
+    invokeError = new Error('/bin/ffmpeg is not one of the binaries Video File Fixer runs.')
     const child = tauriHost('darwin').spawnProcess('/bin/ffmpeg', [])
     await expect(child.closed).rejects.toThrow(/not one of the binaries/)
   })

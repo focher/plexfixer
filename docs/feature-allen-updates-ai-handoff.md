@@ -12,7 +12,7 @@ Briefing for an AI coding assistant picking up this branch. It describes the sta
 | Layer | Where | Notes |
 |---|---|---|
 | Electron main | [src/main/](../src/main/) | IPC handlers in [ipc.ts](../src/main/ipc.ts), ffprobe/ffmpeg, the job runner, settings JSON in `userData` |
-| Preload bridge | [src/preload/index.ts](../src/preload/index.ts) | `window.plexfixer.*`; the only renderer→main surface (`contextIsolation`, no node in the renderer) |
+| Preload bridge | [src/preload/index.ts](../src/preload/index.ts) | `window.videofilefixer.*`; the only renderer→main surface (`contextIsolation`, no node in the renderer) |
 | Renderer | [src/renderer/src/](../src/renderer/src/) | React 19. Nearly all state lives in [App.tsx](../src/renderer/src/App.tsx); the table is [ResultsTable.tsx](../src/renderer/src/components/ResultsTable.tsx) |
 | Shared, pure | [src/shared/](../src/shared/) | Analysis, facets/status, repair-mode resolution, library helpers, launch-arg parsing. Unit tested in [tests/](../tests/) with vitest |
 | IPC channel names | [src/shared/ipc.ts](../src/shared/ipc.ts) | Kept in shared so preload can import them without pulling in main-process code |
@@ -21,7 +21,7 @@ Conventions to keep: comments explain *why* and not *what*. Pure logic goes in `
 
 ## 1. Library persistence (IndexedDB, renderer side)
 
-- [src/renderer/src/library.ts](../src/renderer/src/library.ts): DB `plexfixer`, version `1`, object store `files`, `keyPath: 'path'`.
+- [src/renderer/src/library.ts](../src/renderer/src/library.ts): DB `videofilefixer`, version `1`, object store `files`, `keyPath: 'path'`.
 - The record is `LibraryEntry { path, file: MediaFile, scannedAt, scanRoot? }`.
 - **The probe (`MediaFile`) is stored, never the analysis.** Verdicts depend on settings. `analyzeEntry()` in App.tsx recomputes from the probe, cached in a `WeakMap<LibraryEntry, {settings, result}>` keyed on entry identity plus the **settings object identity**.
   - A settings change produces a new object, so everything re-analyses.
@@ -69,7 +69,7 @@ A `RepairMode` is `'report' | 'safe-remux' | 'force-transcode'`. Every file has 
   - `AppSettings.defaultMode` defaults to `'safe-remux'` in [src/shared/defaults.ts](../src/shared/defaults.ts).
   - Overrides (`ModeOverrides = Record<absolutePath, RepairMode>`; a key may be a file or a folder) live in the settings JSON beside `settings`, in [src/main/settings.ts](../src/main/settings.ts) (`getModeOverrides` / `setModeOverride(path, mode | null)`).
   - `resetSettings()` **keeps** the overrides.
-  - IPC: `overrides:get` / `overrides:set` → `window.plexfixer.overrides.get()` / `.set(path, mode | null)`, where `null` clears.
+  - IPC: `overrides:get` / `overrides:set` → `window.videofilefixer.overrides.get()` / `.set(path, mode | null)`, where `null` clears.
 - **Enqueue**: `jobs:enqueue` resolves each file with `repairModeFor(file.path, overrides, settings.defaultMode, mode)`. The runner ([src/main/jobs/runner.ts](../src/main/jobs/runner.ts)) records a `report` job as skipped rather than dropping it, so the Jobs tab explains why nothing happened.
 - **Renderer**:
   - App loads `overrides` at bootstrap. It keeps `overridesRef` / `settingsRef` so the once-created `repair` callback reads current values, and `setMode(path, mode | null)` updates them.
@@ -112,7 +112,7 @@ results (all, sorted by path, analysed)
   → visibleResults filterResults(narrowed, facets)   chips are ANY-of, not ALL-of
 ```
 
-- Hide passed is persisted in `localStorage` under the key `plexfixer.hidePassed` via `readPref` / `writePref`, both wrapped in try/catch. It's a per-viewer UI preference, deliberately kept out of `AppSettings`.
+- Hide passed is persisted in `localStorage` under the key `videofilefixer.hidePassed` via `readPref` / `writePref`, both wrapped in try/catch. It's a per-viewer UI preference, deliberately kept out of `AppSettings`.
 - The tiles are `<button className="stat …" aria-pressed>`. Clicking the active tile clears it.
 - The header select-all checkbox acts only on `visibleResults`.
 
@@ -123,7 +123,7 @@ results (all, sorted by path, analysed)
   - The ▸ expander and the reason link (`+N more` / `details` / `hide`) also toggle it.
   - The detail pane is [FileDetail.tsx](../src/renderer/src/components/FileDetail.tsx).
 - **Context menu**:
-  - The row's `onContextMenu` calls `window.plexfixer.shell.fileMenu(path)`, which goes over IPC `shell:file-context-menu` to a native `Menu.buildFromTemplate(...).popup()` in main/ipc.ts.
+  - The row's `onContextMenu` calls `window.videofilefixer.shell.fileMenu(path)`, which goes over IPC `shell:file-context-menu` to a native `Menu.buildFromTemplate(...).popup()` in main/ipc.ts.
   - The label is chosen by platform in main: `Reveal in Finder` / `Show in File Explorer` / `Show in Folder`.
   - The actions are `shell.showItemInFolder` and `clipboard.writeText`.
 - **Plan column**: the `PLAN_BADGE` map by `plan.strategy`, with `title` = hint + `plan.costNote`. A finished-job badge appears beneath it.
@@ -153,12 +153,12 @@ results (all, sorted by path, analysed)
 - Keep status logic in `fileStatus`. The tiles, row badges, banner and Hide passed all depend on it agreeing with itself.
 - **Status and mode are independent.** `fileStatus` says what a file *needs*. The repair mode says what a repair is *allowed* to do. A "Re-encode" file in Safe remux mode is skipped by Repair selected, and nothing in a Report only folder is ever written.
 - Keep mode resolution in `src/shared/mode.ts`, and edit overrides by the key `findOverrideKey` returns. Writing a second, differently spelled key for the same Windows path creates two overrides that fight.
-- New IPC needs four edits: a channel in `shared/ipc.ts`, a handler in `main/ipc.ts`, a bridge method in `preload/index.ts` (the type flows from `PlexFixerApi`), and the renderer call.
+- New IPC needs four edits: a channel in `shared/ipc.ts`, a handler in `main/ipc.ts`, a bridge method in `preload/index.ts` (the type flows from `VideoFileFixerApi`), and the renderer call.
 - Anything persisted in the renderer's `localStorage` must tolerate storage being unavailable.
 
 ## Manual verification checklist
 
-1. `npm run dev`, then scan a folder. Rows stream in while the banner counts up. DevTools → Application → IndexedDB → `plexfixer` → `files` grows as it goes.
+1. `npm run dev`, then scan a folder. Rows stream in while the banner counts up. DevTools → Application → IndexedDB → `videofilefixer` → `files` grows as it goes.
 2. Ctrl+C mid-scan, then `npm run dev` again. The scanned rows appear immediately, and the console shows `Loaded N files from the library`.
 3. The tiles (Passed / Fixable / Re-encode / Needs you) add up to the total. Clicking one filters the table, and clicking it again clears it.
 4. Turn Hide passed on and restart: it's still on. Clicking the Passed tile overrides it, and the switch shows as disabled.

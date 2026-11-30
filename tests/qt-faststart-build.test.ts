@@ -18,7 +18,7 @@ import { RECIPE, SOURCE, UNAVAILABLE, archFlagFor, canBuildHere, ensureQtFaststa
 
 let dir: string
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'plexfixer-qtbuild-'))
+  dir = await mkdtemp(join(tmpdir(), 'videofilefixer-qtbuild-'))
 })
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true })
@@ -79,7 +79,7 @@ describe('the MSVC batch file', () => {
   const script = (): string =>
     msvcBatchScript({
       vcvars: 'C:\\Program Files (x86)\\Microsoft Visual Studio\\2022\\BuildTools\\VC\\Auxiliary\\Build\\vcvarsall.bat',
-      workDir: 'C:\\Users\\Someone\\AppData\\Local\\Temp\\plexfixer-ffmpeg-abc\\qt-faststart',
+      workDir: 'C:\\Users\\Someone\\AppData\\Local\\Temp\\videofilefixer-ffmpeg-abc\\qt-faststart',
       args: msvcCompileArgs({ source: 'qt-faststart.c', output: 'qt-faststart.exe' })
     })
 

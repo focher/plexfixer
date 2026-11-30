@@ -37,10 +37,10 @@ use crate::models::{is_sha256, start_get, stream_to_file, Downloads};
 const RELEASES: &str = "https://github.com/ggml-org/whisper.cpp/releases/download/";
 
 /// The event an install reports download progress on.
-const PROGRESS: &str = "plexfixer://whisper-progress";
+const PROGRESS: &str = "videofilefixer://whisper-progress";
 
 /// And the one that says which part of an install is happening.
-const STAGE: &str = "plexfixer://whisper-stage";
+const STAGE: &str = "videofilefixer://whisper-stage";
 
 /// A ceiling on an archive. The CUDA build is 736 MB; nothing is near this.
 const LARGEST_ARCHIVE: u64 = 4 * 1024 * 1024 * 1024;
@@ -413,7 +413,7 @@ async fn install(
     let Some(binary) = find_binary(&staging, 4) else {
         let _ = tokio::fs::remove_dir_all(&staging).await;
         return Err(format!(
-            "{asset} unpacked, but there is no whisper-cli in it — this build is not one PlexFixer can use."
+            "{asset} unpacked, but there is no whisper-cli in it — this build is not one Video File Fixer can use."
         ));
     };
     // The zips do not carry a permission bit, so the binary arrives unexecutable.
@@ -548,7 +548,7 @@ mod tests {
     /// archives put it, and one with nothing in it at all.
     #[test]
     fn the_binary_is_found_wherever_the_archive_put_it() {
-        let root = std::env::temp_dir().join(format!("plexfixer-whisper-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("videofilefixer-whisper-{}", std::process::id()));
         let release = root.join("Release");
         std::fs::create_dir_all(&release).expect("a temporary tree");
         std::fs::write(release.join("ggml-base.dll"), b"x").expect("a file");

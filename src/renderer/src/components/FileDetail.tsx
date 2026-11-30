@@ -360,7 +360,7 @@ export default function FileDetail({
             settings={settings}
             value={outputOverride}
             onChange={(next) => onSetOutput?.(next)}
-            onPickFolder={async () => window.plexfixer.dialog.pickDirectory()}
+            onPickFolder={async () => window.videofilefixer.dialog.pickDirectory()}
           />
         ) : null}
       </div>
@@ -392,7 +392,7 @@ export default function FileDetail({
             onAddSubtitle={() => setWorkingOnSubtitles(true)}
             onResync={(streamIndex) =>
               void onTrack(streamIndex, `Resyncing track ${streamIndex}`, async (opId) => {
-                const api = window.plexfixer.subtitles
+                const api = window.videofilefixer.subtitles
                 const outcome = await api.resync(opId, result, [streamIndex])
                 if ('problem' in outcome) return outcome.problem
                 const measured = outcome.tracks[0]
@@ -405,7 +405,7 @@ export default function FileDetail({
             }
             onTranslate={(streamIndex, language) =>
               void onTrack(streamIndex, `Translating track ${streamIndex} to ${languageName(language)}`, async (opId) => {
-                const api = window.plexfixer.subtitles
+                const api = window.videofilefixer.subtitles
                 const source = file.streams.find((stream) => stream.index === streamIndex)
                 const cues = await api.readTrack(opId, file.path, streamIndex)
                 if ('problem' in cues) return cues.problem
@@ -415,7 +415,7 @@ export default function FileDetail({
                 // is somebody's and this one is a machine's guess at it.
                 const written = await api.write(opId, file.path, done.cues, language, {
                   streams: file.streams,
-                  title: `${languageName(language)} (PlexFixer)`
+                  title: `${languageName(language)} (Video File Fixer)`
                 })
                 return 'problem' in written ? written.problem : undefined
               })

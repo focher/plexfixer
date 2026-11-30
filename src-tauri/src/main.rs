@@ -2,5 +2,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-    plexfixer_lib::run()
+    video_file_fixer_lib::run()
 }

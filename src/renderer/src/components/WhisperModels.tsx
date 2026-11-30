@@ -30,7 +30,7 @@ export interface WhisperModelsProps {
 }
 
 export default function WhisperModels({ modelPath, onChoose }: WhisperModelsProps): React.JSX.Element {
-  const api = window.plexfixer.subtitles.whisper
+  const api = window.videofilefixer.subtitles.whisper
   const [installed, setInstalled] = useState<InstalledModel[]>([])
   const [chosen, setChosen] = useState<string>(() => modelOfPath(modelPath)?.file ?? RECOMMENDED_MODEL)
   const [fetching, setFetching] = useState<string>()

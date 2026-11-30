@@ -637,7 +637,7 @@ export async function writeSubtitleTracks(
   const stem = paths.basename(mediaPath, paths.extname(mediaPath))
   const stamp = Date.now()
   const working = usable.map((_, position) =>
-    paths.join(paths.dirname(mediaPath), `.plexfixer-${stem}-${stamp}-${position}.srt`)
+    paths.join(paths.dirname(mediaPath), `.videofilefixer-${stem}-${stamp}-${position}.srt`)
   )
   // Muxing subtitles in rewrites the whole film, exactly as a repair does, so
   // it is written through the scratch folder on the same terms.
@@ -827,7 +827,7 @@ export interface Transcription {
 /** Scratch audio goes beside the film, so the read is local to wherever it is. */
 function scratchPath(shop: Workshop, mediaPath: string, name: string): string {
   const paths = shop.host.paths
-  return paths.join(paths.dirname(mediaPath), `.plexfixer-subtitles-${name}`)
+  return paths.join(paths.dirname(mediaPath), `.videofilefixer-subtitles-${name}`)
 }
 
 export async function transcribe(

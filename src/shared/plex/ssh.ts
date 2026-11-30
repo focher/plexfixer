@@ -3,7 +3,7 @@
  *
  * Shelling out to `ssh` rather than embedding an SSH library is the whole
  * design: the user's `~/.ssh/config`, their keys, their agent, their
- * `known_hosts` and their jump hosts all apply, and PlexFixer never sees a
+ * `known_hosts` and their jump hosts all apply, and Video File Fixer never sees a
  * credential. The cost is that authentication has to work without a prompt —
  * `BatchMode=yes` is set deliberately, because a password prompt on a pipe
  * would simply hang — so a key (or an agent) is required.
@@ -113,7 +113,7 @@ const CONTROL_PATH = '~/.ssh/pf-%C'
  * Whether the machine running `ssh` can share connections at all.
  *
  * Connection sharing needs a Unix-domain socket, and Windows' own
- * `ssh.exe` — the OpenSSH port that ships with Windows, which is what PlexFixer
+ * `ssh.exe` — the OpenSSH port that ships with Windows, which is what Video File Fixer
  * runs there — does not implement multiplexing. Asking it to produces
  * `getsockname failed: Not a socket` and the connection fails outright, so a
  * remote host that worked went red the moment these options were added.
@@ -131,7 +131,7 @@ export function canMultiplex(local: SshRunner): boolean {
  * Leaving the options out is not enough on Windows: `ssh.exe` still reads the
  * user's `~/.ssh/config`, and a `ControlMaster` set there fails in exactly the
  * same way. A command-line `-o` beats the config file, so saying no explicitly
- * is what makes PlexFixer work on a machine whose config asks for sharing that
+ * is what makes Video File Fixer work on a machine whose config asks for sharing that
  * its own ssh cannot do.
  */
 function multiplexArgs(enabled: boolean): string[] {
@@ -195,7 +195,7 @@ export function explainSshFailure(stderr: string): { problem: string; hint?: str
   if (text.includes('permission denied')) {
     return {
       problem: 'The host refused the key.',
-      hint: 'PlexFixer never asks for a password, so key-based login has to work on its own: `ssh-copy-id <host>`, or add the key to your agent.'
+      hint: 'Video File Fixer never asks for a password, so key-based login has to work on its own: `ssh-copy-id <host>`, or add the key to your agent.'
     }
   }
   if (text.includes('could not resolve hostname') || text.includes('name or service not known')) {
@@ -290,7 +290,7 @@ export async function sshRun(
 
     if (timedOut) throw new SshError(`ssh timed out after ${options.timeoutMs}ms`, null, stderr)
     if (overflowed) {
-      throw new SshError('The remote command produced more output than PlexFixer will read.', code, stderr)
+      throw new SshError('The remote command produced more output than Video File Fixer will read.', code, stderr)
     }
     return { stdout, stderr, code }
   } finally {

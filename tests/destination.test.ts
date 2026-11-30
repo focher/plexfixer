@@ -53,7 +53,7 @@ describe('withOutput', () => {
 
 describe('describeDestination', () => {
   it('says where an in-place repair leaves the original', () => {
-    expect(describeDestination({ ...settings, keepBackups: true })).toContain('.plexfixer-backups')
+    expect(describeDestination({ ...settings, keepBackups: true })).toContain('.videofilefixer-backups')
     expect(describeDestination({ ...settings, keepBackups: false })).toContain('not kept')
   })
 

@@ -39,7 +39,7 @@ const whenFfmpeg = available ? describe : describe.skip
 let dir: string
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'plexfixer-patch-'))
+  dir = await mkdtemp(join(tmpdir(), 'videofilefixer-patch-'))
 })
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true })

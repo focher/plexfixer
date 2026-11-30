@@ -1,4 +1,4 @@
-# PlexFixer
+# Video File Fixer
 
 A desktop app for macOS and Windows that checks whether your MKV and M4V files
 will **direct play** on a remote Plex client — and fixes what it can without
@@ -8,12 +8,12 @@ The problem it solves: a file can sit in your library looking fine and still
 make the server transcode on every single play. The usual culprits are not
 obvious from the filename — a PGS subtitle track flagged as default, an HEVC
 stream tagged `hev1` instead of `hvc1`, 10-bit H.264, a `moov` atom at the end
-of the file, or an audio track no client can decode. PlexFixer finds those,
+of the file, or an audio track no client can decode. Video File Fixer finds those,
 explains why each one matters, and repairs the ones that can be repaired with a
 stream copy.
 
 It also fixes the quieter annoyance: **the wrong audio track playing**.
-PlexFixer treats the video track's own language tag as the file's primary
+Video File Fixer treats the video track's own language tag as the file's primary
 language and makes sure exactly one audio track — in that language, and never a
 commentary track — carries the default flag.
 
@@ -72,8 +72,8 @@ folder updates its files and drops the ones that are gone; changing a setting
 re-evaluates the whole library without re-probing anything. A search box
 narrows the list by any part of the path, every column header sorts the table,
 and the **Fixable** and **Blocked** chips split the library by whether
-PlexFixer can repair a file at all. **Clear list** empties the library —
-PlexFixer forgets what it has scanned, and the files themselves are untouched.
+Video File Fixer can repair a file at all. **Clear list** empties the library —
+Video File Fixer forgets what it has scanned, and the files themselves are untouched.
 
 Nothing is written until you ask, per file or for the selection:
 
@@ -187,7 +187,7 @@ acts on.
 no way to call anything: a script is read into a handful of comparisons, and
 the app compares values. A rule directs the repairs the app already has — it
 cannot describe a new way of writing a file, so every ffmpeg command that runs
-was still built by code that ships with PlexFixer.
+was still built by code that ships with Video File Fixer.
 
 ### Changing what a file says about itself
 
@@ -241,10 +241,10 @@ they are asked before it — see **Your own services** below.
 TMDB hands out two and does not make it obvious that either will do: an **API
 Key**, which is 32 characters and travels in the address, and an **API Read
 Access Token**, which is much longer and travels in a header. Paste whichever
-you have — PlexFixer reads the shape and works out which it is. A token is
+you have — Video File Fixer reads the shape and works out which it is. A token is
 never put in a URL, so nothing that logs one gets to keep it.
 
-Either way it is yours rather than one shipped with PlexFixer: TMDB gives them
+Either way it is yours rather than one shipped with Video File Fixer: TMDB gives them
 away for the asking and asks that they not be passed around, which rules out
 putting one inside a program anybody can open. Without one the screen still
 works — you type the fields yourself.
@@ -257,7 +257,7 @@ you press the button — there is no background lookup over a library.
 The request is made from Rust rather than from the page. The page is allowed to
 talk to this app and to nothing else, and widening that to reach an outside host
 would widen it for everything else the page could ever be made to do; a command
-with the host written into it cannot be pointed anywhere else. PlexFixer is not
+with the host written into it cannot be pointed anywhere else. Video File Fixer is not
 endorsed by or affiliated with TMDB.
 
 ### Your own services
@@ -284,7 +284,7 @@ in its name. A release numbered differently from the series itself is the case
 nothing but a library manager gets right.
 
 A finished repair also **tells them the file has been replaced**. This is the
-least visible part and the one that matters most: PlexFixer turns
+least visible part and the one that matters most: Video File Fixer turns
 `Dune (2021).mkv` into `Dune (2021).mp4` and moves the original into the backup
 folder, and Radarr's record still points at the `.mkv`. The film reads as
 missing, and on its next search Radarr downloads a replacement for a film
@@ -298,15 +298,15 @@ switch it on. It already has your accounts at every provider, your languages
 and your scoring rules, so asking it is asking all of them under settings you
 decided on once.
 
-It does not behave like a subtitle service, and PlexFixer does not pretend it
+It does not behave like a subtitle service, and Video File Fixer does not pretend it
 does. Its download endpoint answers `204` with an empty body: what it has
 actually done is queue the work, and some seconds later the subtitle is written
-into the film's own folder. So PlexFixer notes what is beside the film *before*
+into the film's own folder. So Video File Fixer notes what is beside the film *before*
 asking, waits up to a minute for something new to appear, and reads that — and
 says plainly if nothing does. A subtitle the film already had is never mistaken
 for the one just fetched.
 
-Addresses typed here are the only outside addresses PlexFixer will reach beyond
+Addresses typed here are the only outside addresses Video File Fixer will reach beyond
 the ones built into it, and they are read from the saved settings when a
 request is made rather than passed in alongside one. Naming Radarr on one port
 does not let anything reach a different service on another.
@@ -328,7 +328,7 @@ to put in its place.
 
 **Putting a track back in time.** The text subtitle tracks in the file are
 listed with a tick box each. Tick one or several, press **Resync to the audio**,
-and PlexFixer finds the speech in the audio, compares it with where each track
+and Video File Fixer finds the speech in the audio, compares it with where each track
 says the lines are, and writes the corrected timings back into the film. The
 speech is found once however many tracks are ticked, and every corrected track
 goes back in a single rewrite — retiming three tracks the obvious way would copy
@@ -351,12 +351,12 @@ text track that can be. Anything loaded can be put into the film: over the track
 it came from, or as a new one.
 
 **Finding one.** Settings → Subtitles takes an OpenSubtitles API key, which is
-yours rather than one shipped with PlexFixer for the same reason as the TMDB
+yours rather than one shipped with Video File Fixer for the same reason as the TMDB
 one. (If you run Bazarr, switch it on under Services instead and these fields
 stop being used — see **Your own services** above.) Searching needs only the key; *downloading* spends one of a daily
 allowance that belongs to an account, so that needs a username and password
 too. Both go into `settings.json` in the clear, like every other credential
-here — PlexFixer has no keychain integration, and that is worth knowing before
+here — Video File Fixer has no keychain integration, and that is worth knowing before
 you type a password in. Leave it empty and everything else here still works.
 
 The search sends the film's **hash** as well as its title. The hash is its size
@@ -370,7 +370,7 @@ metadata anywhere that says whether a subtitle matches a film, but there are
 two timelines — when somebody is speaking, and when a line is on screen — and if
 the subtitle belongs to this cut they line up.
 
-PlexFixer finds the first by running ffmpeg's `silencedetect` over the
+Video File Fixer finds the first by running ffmpeg's `silencedetect` over the
 original-language audio track and inverting what it reports: the gaps between
 the silences are, near enough, the dialogue. Then it correlates the two and
 reports one of four things — in step, out by a constant amount, drifting, or not
@@ -407,7 +407,7 @@ those are dropped rather than written out.
 Sending audio needs the audio on this machine, so a hosted transcription does
 not work with a remote host switched on. A local Whisper does.
 
-**Both files PlexFixer will fetch.** On Windows, Settings → Subtitles offers
+**Both files Video File Fixer will fetch.** On Windows, Settings → Subtitles offers
 the two whisper.cpp builds that matter — the CUDA one, which runs on the
 graphics card and is the difference between minutes and an afternoon on a
 feature film, and the processor-only one — downloads it, checks it against the
@@ -420,12 +420,12 @@ you press anything.
 
 On macOS there is nothing to download: whisper.cpp publishes an xcframework for
 embedding and no command-line build. `brew install whisper.cpp` is the answer
-there, and PlexFixer finds that one on PATH without anything being typed in.
+there, and Video File Fixer finds that one on PATH without anything being typed in.
 The same resolution order applies everywhere — a path named in Settings, then a
-build PlexFixer installed, then whatever is on PATH — so a binary you installed
+build Video File Fixer installed, then whatever is on PATH — so a binary you installed
 yourself is used as readily as one fetched here.
 
-The **model** PlexFixer will fetch too. Nothing installs one,
+The **model** Video File Fixer will fetch too. Nothing installs one,
 the file names say nothing about what is in them, and the obvious choice is a
 three-gigabyte download that transcribes a film slower than watching it, so
 Settings → Subtitles lists six of them with what each is for and downloads the
@@ -514,7 +514,7 @@ alongside the originals rather than replacing them. If MP4 cannot hold one of
 your audio tracks, the file stays MKV: losing a lossless track is worse than a
 Direct Stream remux.
 
-Originals are kept by default (moved to a `.plexfixer-backups` folder beside the
+Originals are kept by default (moved to a `.videofilefixer-backups` folder beside the
 file). Output is written to a temporary file and only promoted into place after
 ffmpeg exits cleanly *and* the result re-probes with the streams it should have
 and runs as long as the original — a file that stops early is refused, and the
@@ -588,7 +588,7 @@ that takes seconds on the server can take many minutes over the mount. Settings
 → **Remote host** moves the work to where the disk is: `ffprobe` and `ffmpeg`
 run there, and only the probe output and the progress come back.
 
-PlexFixer shells out to your own `ssh`, so your keys, your `~/.ssh/config`, your
+Video File Fixer shells out to your own `ssh`, so your keys, your `~/.ssh/config`, your
 agent and your `known_hosts` all apply, and the app never sees a credential. It
 never asks for a password — a prompt on a pipe would simply hang — so key-based
 login has to work on its own (`ssh-copy-id user@host`). **Private key** points at
@@ -701,7 +701,7 @@ npm run fetch:ffmpeg
 npm run dev
 ```
 
-PlexFixer needs `ffmpeg` and `ffprobe`. `npm run fetch:ffmpeg` downloads them
+Video File Fixer needs `ffmpeg` and `ffprobe`. `npm run fetch:ffmpeg` downloads them
 into `resources/bin/<platform>-<arch>/`; failing that the app falls back to
 whatever is on `PATH` (Homebrew's `ffmpeg` works), and Settings → FFmpeg lets
 you point at a specific binary. Add `--force` to replace binaries already
@@ -717,7 +717,7 @@ To move to a newer build, change the tag and the checksum together in
 ships one. It moves an MP4's index in a single pass where ffmpeg rewrites the
 whole file twice, and the app uses it when moving the index is the entire
 repair. It needs a C compiler on the machine doing the fetch — one Mac builds
-both macOS architectures, and Windows uses the MSVC that building PlexFixer
+both macOS architectures, and Windows uses the MSVC that building Video File Fixer
 already requires. Without one the fetch says so, notes it in the platform
 folder so it does not ask again, and ffmpeg does the job as before.
 
@@ -757,7 +757,7 @@ It walks the folders recursively, probes every media file, and tallies
 containers, video and audio codecs with their profiles, pixel formats, codec
 tags, levels, channel layouts, subtitle formats, cover art, interlacing, HDR and
 Dolby Vision. The summary prints to stdout and the full detail is written to
-`plexfixer-survey.json`.
+`video-file-fixer-survey.json`.
 
 Symlinked folders are followed (libraries are often assembled out of them) and
 each folder is visited once, so a link pointing back up the tree neither loops
@@ -766,7 +766,7 @@ many folders it walked — a root showing `0 media files` is a wrong path, not a
 walk that stopped early. Folders it could not read are listed rather than
 skipped in silence.
 
-It uses PlexFixer's bundled ffprobe when it can find one, otherwise ffprobe from
+It uses Video File Fixer's bundled ffprobe when it can find one, otherwise ffprobe from
 `PATH`; set `FFPROBE=/path/to/ffprobe` to choose explicitly. Useful flags:
 `--json <file>` to change the output path, `--jobs N` for probe concurrency,
 `--all-files` to probe every extension rather than the known media ones, and
@@ -792,13 +792,13 @@ Artifacts land in `release/`:
 
 | Artifact | Platform |
 | --- | --- |
-| `PlexFixer_<version>_aarch64.dmg` | macOS, Apple Silicon |
-| `PlexFixer_<version>_x64.dmg` | macOS, Intel |
-| `PlexFixer_<version>_x64-setup.exe` | Windows x64, NSIS installer |
-| `PlexFixer_<version>_x64_en-US.msi` | Windows x64, MSI installer |
-| `PlexFixer_<version>_<arch>.app.tar.gz` + `.sig` | macOS update packages |
-| `PlexFixer_<version>_x64-setup.exe` + `.sig` | Windows update package (NSIS) |
-| `PlexFixer_<version>_x64_en-US.msi` + `.sig` | Windows update package (MSI) |
+| `VideoFileFixer_<version>_aarch64.dmg` | macOS, Apple Silicon |
+| `VideoFileFixer_<version>_x64.dmg` | macOS, Intel |
+| `VideoFileFixer_<version>_x64-setup.exe` | Windows x64, NSIS installer |
+| `VideoFileFixer_<version>_x64_en-US.msi` | Windows x64, MSI installer |
+| `VideoFileFixer_<version>_<arch>.app.tar.gz` + `.sig` | macOS update packages |
+| `VideoFileFixer_<version>_x64-setup.exe` + `.sig` | Windows update package (NSIS) |
+| `VideoFileFixer_<version>_x64_en-US.msi` + `.sig` | Windows update package (MSI) |
 
 The Windows installer *is* its own update package — the updater downloads and
 runs the same `.exe` or `.msi` a person would, which is why those rows name
@@ -911,11 +911,11 @@ still publishes; it just is not offered as an update.
 ### Setting up a second build machine
 
 Windows is built on Windows, so the signing key has to be there too. It lives
-in `plexfixer.env` at the root of the clone, which the build scripts read on
+in `video-file-fixer.env` at the root of the clone, which the build scripts read on
 their own — there is no shell command to remember, and nothing to set up that
 survives a reboot:
 
-1. Copy `plexfixer.env` from the machine that already has it. It is
+1. Copy `video-file-fixer.env` from the machine that already has it. It is
    gitignored, so it is not in the clone and will not be committed. Any way of
    moving a file works; it never needs to go through a service.
 2. Put it beside `package.json` in the clone.
@@ -944,19 +944,19 @@ The release workflow runs this after collecting every runner's artifacts.
 
 macOS builds are signed if a Developer ID certificate is available. They are
 **not notarized** — notarization needs a paid Apple Developer account, and
-PlexFixer does not have one. That is a deliberate, settled choice, not a gap
+Video File Fixer does not have one. That is a deliberate, settled choice, not a gap
 waiting to be filled, and the build clears any stray Apple credentials from the
 environment so it cannot happen by accident.
 
 The consequence is that macOS blocks the app on first launch, and since Sequoia
 Control-clicking it no longer offers a way past. The DMG therefore ships
-**Allow PlexFixer to open.command** beside the app: it clears the quarantine
-flag from `/Applications/PlexFixer.app`, confirms the signature is still intact
+**Allow Video File Fixer to open.command** beside the app: it clears the quarantine
+flag from `/Applications/VideoFileFixer.app`, confirms the signature is still intact
 (and refuses if it is not), then opens it. That is the supported path, not a
 stopgap. The equivalent by hand is:
 
 ```bash
-xattr -dr com.apple.quarantine /Applications/PlexFixer.app
+xattr -dr com.apple.quarantine /Applications/VideoFileFixer.app
 ```
 
 or System Settings → Privacy & Security → Open Anyway. macOS quarantines the
@@ -1043,7 +1043,7 @@ src/
     plex/ssh.ts     The ssh transport, and the host that speaks it
     host.ts         What the code needs from a machine, local or remote
   renderer/         React UI
-    bridge/         `window.plexfixer`, over Tauri commands
+    bridge/         `window.videofilefixer`, over Tauri commands
 src-tauri/          The native side, in Rust
   src/host.rs       Files and the filesystem walk
   src/process.rs    Long-running ffmpeg, streamed and stoppable
@@ -1074,11 +1074,11 @@ command will run before anything touches the disk.
   libplacebo, and the Dolby Vision layer is deliberately dropped: profile 5
   has no HDR10 base layer, so relabelling it 8.1 leaves a file that still
   renders with the wrong colours. The conversion is only offered where the
-  active ffmpeg can actually run libplacebo, which PlexFixer checks by running
+  active ffmpeg can actually run libplacebo, which Video File Fixer checks by running
   it rather than by reading the filter list. Profile 7 is still reported and
   not repaired — its enhancement layer is a different job.
 - The bundled ffmpeg binaries are **GPL** builds (that is what carries NVENC and
-  libx264); PlexFixer's own code is MIT. They are shipped as separate
+  libx264); Video File Fixer's own code is MIT. They are shipped as separate
   executables and invoked as subprocesses, never linked. Sources and versions are
   listed in [NOTICE.md](NOTICE.md).
 

@@ -32,7 +32,7 @@ export interface WhisperBuildProps {
 }
 
 export default function WhisperBuild({ binaryPath, onChoose }: WhisperBuildProps): React.JSX.Element {
-  const api = window.plexfixer.subtitles.whisper
+  const api = window.videofilefixer.subtitles.whisper
   const [builds, setBuilds] = useState<Build[]>([])
   const [advice, setAdvice] = useState('')
   const [chosen, setChosen] = useState<string>()

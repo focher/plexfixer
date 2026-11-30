@@ -14,7 +14,7 @@
  * Subler is built on, which is why that app writes tags instantly.
  *
  * This module is the translation between the two vocabularies, and nothing
- * else: PlexFixer names its tags the way ffmpeg does, and mp4tags takes flags
+ * else: Video File Fixer names its tags the way ffmpeg does, and mp4tags takes flags
  * of its own. Every pairing below was checked by writing the tag and reading it
  * back with ffprobe, because a mapping that is merely plausible is how you end
  * up writing an episode number into a field nothing reads.
@@ -23,7 +23,7 @@
 import type { AnalysisResult } from '../types.js'
 
 /**
- * PlexFixer's tag key to the mp4tags flag that writes it.
+ * Video File Fixer's tag key to the mp4tags flag that writes it.
  *
  * Two of these are worth their own sentence:
  *
@@ -34,7 +34,7 @@ import type { AnalysisResult } from '../types.js'
  * `episode_id` is `-episodeid`, not `-episode`. They are different atoms and
  * ffprobe reports them under different names — `-episode` writes `tves`, which
  * comes back as `episode_sort`. Using it would mean writing the number into a
- * field PlexFixer never reads, so an edit would look applied and then be gone
+ * field Video File Fixer never reads, so an edit would look applied and then be gone
  * on the next scan.
  */
 export const MP4_TAG_FLAGS: Readonly<Record<string, string>> = {
@@ -74,7 +74,7 @@ export function isMp4Container(extension: string): boolean {
  * — which is what makes the command worth putting in a log or a test.
  *
  * An empty value clears the tag: mp4tags removes an atom when it is given one,
- * which is the behaviour PlexFixer wants, since clearing a field somebody no
+ * which is the behaviour Video File Fixer wants, since clearing a field somebody no
  * longer wants is as much an edit as setting one.
  */
 export function buildMp4TagsCommand(mediaPath: string, tags: Record<string, string>): string[] {

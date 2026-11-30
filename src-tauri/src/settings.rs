@@ -172,7 +172,7 @@ mod tests {
     /// A directory of this test's own, so concurrent tests cannot collide.
     fn scratch(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(
-            "plexfixer-settings-{}-{name}-{}",
+            "videofilefixer-settings-{}-{name}-{}",
             std::process::id(),
             SystemTime::now()
                 .duration_since(UNIX_EPOCH)

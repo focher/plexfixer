@@ -26,7 +26,7 @@ const SKIP_DIRECTORIES = new Set([
   '.Trashes',
   '$RECYCLE.BIN',
   'System Volume Information',
-  '.plexfixer-backups'
+  '.videofilefixer-backups'
 ])
 
 /** The far end is POSIX whatever this machine is. */

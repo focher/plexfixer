@@ -1,6 +1,6 @@
 # What changed in `feature/allen-updates`
 
-PlexFixer now keeps a **library** of everything it has scanned, and remembers it between launches. The library fills in live while a scan runs. Each file gets one plain status saying what happens next, and a library of thousands of files is easy to narrow down: click a status, hide what already passed, search, or filter by the kind of repair.
+Video File Fixer now keeps a **library** of everything it has scanned, and remembers it between launches. The library fills in live while a scan runs. Each file gets one plain status saying what happens next, and a library of thousands of files is easy to narrow down: click a status, hide what already passed, search, or filter by the kind of repair.
 
 Nothing in this branch changes *what* the app decides is wrong with a file, or how it repairs one. The changes are to storing, showing, finding and acting on files.
 
