@@ -34,6 +34,27 @@ export interface ReleaseNote {
 /** Newest first. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '0.4.1',
+    headline: 'Typing into a Settings field no longer sends the cursor to the end of it.',
+    changes: [
+      {
+        title: 'The cursor stays where you put it',
+        body:
+          'Every field in Settings saves as you type, and the text on screen was only replaced once the save '
+          + 'came back. That put the cursor at the end of the field on every character, so correcting the '
+          + 'middle of a translation endpoint, a binary path or a remote host meant retyping the rest of it. '
+          + 'What you type now appears at once and is saved behind it.'
+      },
+      {
+        title: 'Fast typing cannot be undone by a slow save',
+        body:
+          'Each character was its own save, each save answered with a whole copy of the settings, and those '
+          + 'answers need not come back in the order they were sent. A slow one could put a field back as it '
+          + 'was several characters ago. A save may now only set a field that nothing newer has changed.'
+      }
+    ]
+  },
+  {
     version: '0.4.0',
     headline: 'The app is now called Video File Fixer, and a repair written to a temp folder lands under the film\u2019s own name.',
     changes: [
