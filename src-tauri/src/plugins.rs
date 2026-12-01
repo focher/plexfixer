@@ -687,7 +687,7 @@ mod tests {
     use serde_json::json;
 
     fn scratch(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("plexfixer-plugins-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("videofilefixer-plugins-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir

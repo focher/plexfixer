@@ -7,6 +7,6 @@
 name Unscrubbed subtitles
 summary Text subtitles that may still carry adverts
 when subtitle.codec in subrip, mov_text
-when tag.plexfixer_scrubbed is missing
+when tag.videofilefixer_scrubbed is missing
 report warning "Text subtitles not scrubbed"
        "Text subtitles that have not been through the subtitle scrub script, so they may still carry advert or credit lines."

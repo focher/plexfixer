@@ -188,7 +188,7 @@ export function starterSource(kind: ScriptKind, program: string): string {
     ? [
         'import json, sys',
         '',
-        '# PlexFixer sends one JSON document: the file, its streams, and your settings.',
+        '# Video File Fixer sends one JSON document: the file, its streams, and your settings.',
         'job = json.load(sys.stdin)',
         '',
         'findings = []',
@@ -201,7 +201,7 @@ export function starterSource(kind: ScriptKind, program: string): string {
     : [
         'import json, shutil, sys',
         '',
-        '# PlexFixer sends one JSON document: the input file, where to write the output, and your settings.',
+        '# Video File Fixer sends one JSON document: the input file, where to write the output, and your settings.',
         'job = json.load(sys.stdin)',
         '',
         '# Write the repaired file to job["output"]. This starter just copies it.',

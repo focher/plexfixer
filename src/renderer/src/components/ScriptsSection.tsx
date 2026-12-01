@@ -101,7 +101,7 @@ export default function ScriptsSection({
   const openNew = (): void => setForm({ draft: emptyDraft(kind), files: [] })
   const openEdit = async (script: ScriptInfo): Promise<void> => {
     try {
-      const source = await window.plexfixer.scripts.read(kind, script.id)
+      const source = await window.videofilefixer.scripts.read(kind, script.id)
       const read = source.manifest !== undefined ? parseManifest(source.manifest, script.id, kind) : undefined
       // A script whose manifest will not read is opened as new under its own id, to be put right.
       const draft = read?.manifest
@@ -114,7 +114,7 @@ export default function ScriptsSection({
   }
   const addExample = async (): Promise<void> => {
     try {
-      await window.plexfixer.scripts.addExample(kind, wording.example.id)
+      await window.videofilefixer.scripts.addExample(kind, wording.example.id)
     } catch (failure) {
       onError(failure instanceof Error ? failure.message : String(failure))
     }
@@ -130,7 +130,7 @@ export default function ScriptsSection({
 
   const approve = async (script: ScriptInfo): Promise<void> => {
     try {
-      const approved = await window.plexfixer.scripts.approve(kind, script.id)
+      const approved = await window.videofilefixer.scripts.approve(kind, script.id)
       // A check script that has just been approved is switched on, and its
       // flags named from its manifest, so the next scan runs it.
       if (approved && kind === 'checks' && script.manifest) {
@@ -149,7 +149,7 @@ export default function ScriptsSection({
   }
 
   const revoke = async (script: ScriptInfo): Promise<void> => {
-    await window.plexfixer.scripts.revoke(kind, script.id).catch(() => undefined)
+    await window.videofilefixer.scripts.revoke(kind, script.id).catch(() => undefined)
     await onReload()
   }
 

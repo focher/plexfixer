@@ -29,6 +29,7 @@
     "check.track-default-audio": { "enabled": true, "params": {} },
     "check.track-default-subtitle": { "enabled": true, "params": {} },
     "check.track-forced-subtitle": { "enabled": true, "params": {} },
+    "check.track-order": { "enabled": true, "params": {} },
     "check.metadata-missing": { "enabled": true, "params": {} }
   },
   "repairs": {
@@ -47,6 +48,7 @@
     "repair.convert-styled-subtitles": { "enabled": true, "params": {}, "recheck": true },
     "repair.resync-subtitles": { "enabled": true, "params": { "resyncOnRepair": false }, "recheck": true },
     "repair.fix-track-metadata": { "enabled": true, "params": {}, "recheck": true },
+    "repair.order-tracks": { "enabled": true, "params": {}, "recheck": true },
     "repair.manual-metadata": { "enabled": true, "params": {}, "recheck": true },
     "repair.drop-cover-art": { "enabled": true, "params": {}, "recheck": true }
   },
@@ -235,6 +237,21 @@
       "label": "Forced subtitle unflagged",
       "hint": "A forced-subtitle track is not flagged as forced.",
       "category": "tracks", "keep": true, "chip": true, "severity": null, "repair": "repair.fix-track-metadata"
+    },
+    "video-language-missing": {
+      "label": "Film language unknown",
+      "hint": "Nothing says what language the film is in, so there is no telling which track should play first.",
+      "category": "tracks", "keep": true, "chip": true, "severity": null, "repair": null
+    },
+    "audio-order-first-wrong": {
+      "label": "Wrong audio first",
+      "hint": "The audio track that should play is not the first one, and many clients play whatever comes first.",
+      "category": "tracks", "keep": true, "chip": true, "severity": null, "repair": "repair.order-tracks"
+    },
+    "subtitle-order-first-wrong": {
+      "label": "Wrong subtitle first",
+      "hint": "The subtitle track that should come up is not the first of its kind.",
+      "category": "tracks", "keep": true, "chip": true, "severity": null, "repair": "repair.order-tracks"
     },
     "metadata-missing": {
       "label": "Metadata worth looking up",

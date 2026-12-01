@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-PlexFixer repair script: remove advert and credit cues from text subtitles.
+Video File Fixer repair script: remove advert and credit cues from text subtitles.
 
 Protocol 1. The job arrives as one JSON document on stdin; progress, log
 lines and exactly one result go to stdout, one JSON object per line. The
@@ -14,7 +14,7 @@ import subprocess
 import sys
 import tempfile
 
-TAG = "plexfixer_scrubbed"
+TAG = "videofilefixer_scrubbed"
 
 
 def say(**event):
@@ -68,7 +68,7 @@ def main():
     targets = [s for s in streams if s.get("codec_type") == "subtitle" and s.get("codec_name") in codecs]
     is_mp4 = output.lower().endswith((".mp4", ".m4v"))
 
-    with tempfile.TemporaryDirectory(prefix="plexfixer-scrub-") as scratch:
+    with tempfile.TemporaryDirectory(prefix="videofilefixer-scrub-") as scratch:
         cleaned = {}
         total_removed = 0
         for n, stream in enumerate(targets):

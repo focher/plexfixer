@@ -22,7 +22,8 @@ import { analyzeFile } from '@shared/plex/analyze.js'
 import { buildRepairCommand } from '@shared/plex/command.js'
 import { inPlaceVerdict } from '@shared/plex/inplace.js'
 import { isIndexMoveOnly } from '@shared/plex/faststart.js'
-import { facetsFor } from '@shared/plex/facets.js'
+import { flagsOf } from '@shared/plex/facets.js'
+import { DEFAULT_CATALOG } from '@shared/plex/catalog/resolve.js'
 import type { AnalysisResult, AppSettings, FindingCode } from '@shared/types.js'
 import { audio, flags, mainAudio, mkv, mp4, subtitle, video } from './fixtures.js'
 
@@ -279,7 +280,8 @@ describe('what moving a track costs', () => {
 
   it('shows up as its own filter, so a library can be looked at before it is run', () => {
     const result = analyzeFile(commentaryFirst(), DEFAULT_SETTINGS)
-    expect(facetsFor(result).has('track-order')).toBe(true)
+    expect(flagsOf(result)).toContain('audio-order-first-wrong')
+    expect(DEFAULT_CATALOG.flags['audio-order-first-wrong']?.chip).toBe(true)
   })
 })
 

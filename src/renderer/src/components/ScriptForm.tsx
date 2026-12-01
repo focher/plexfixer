@@ -115,7 +115,7 @@ export default function ScriptForm({
 
   const importFile = async (): Promise<void> => {
     try {
-      const picked = await window.plexfixer.scripts.importFile()
+      const picked = await window.videofilefixer.scripts.importFile()
       if (!picked) return
       // A script still on its starter takes the picked file as the script itself, and the starter goes.
       const replacesStarter = isNew && (entryFile?.content ?? '') === starterSource(kind, draft.program)
@@ -140,7 +140,7 @@ export default function ScriptForm({
     const remove = Object.keys(original).filter((name) => !(name in files))
     setBusy(true)
     try {
-      await window.plexfixer.scripts.save({
+      await window.videofilefixer.scripts.save({
         kind,
         id: draft.id,
         ...(start.previousId !== undefined ? { previousId: start.previousId } : {}),
@@ -159,7 +159,7 @@ export default function ScriptForm({
   const remove = async (): Promise<void> => {
     if (start.previousId === undefined) return
     try {
-      if (await window.plexfixer.scripts.remove(kind, start.previousId)) await onDeleted()
+      if (await window.videofilefixer.scripts.remove(kind, start.previousId)) await onDeleted()
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : String(failure))
     }

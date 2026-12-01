@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-PlexFixer check script: find advert and credit cues in text subtitles.
+Video File Fixer check script: find advert and credit cues in text subtitles.
 
 Protocol 1. The job arrives as one JSON document on stdin; the answer is one
 {"type":"result","findings":[...]} line on stdout. Standard library only.

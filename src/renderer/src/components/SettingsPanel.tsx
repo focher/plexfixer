@@ -455,8 +455,8 @@ function ModulesSection(props: SettingsPanelProps): React.JSX.Element {
   const loadScripts = useCallback(async (): Promise<void> => {
     try {
       const [checks, repairs] = await Promise.all([
-        window.plexfixer.scripts.list('checks'),
-        window.plexfixer.scripts.list('repairs')
+        window.videofilefixer.scripts.list('checks'),
+        window.videofilefixer.scripts.list('repairs')
       ])
       setScripts({ checks, repairs })
       setScriptsError(undefined)

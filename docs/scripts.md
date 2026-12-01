@@ -5,7 +5,7 @@ Scripts are your own checks and repairs, written in any language. There are two 
 - **A check script** looks at a file and reports flags.
 - **A repair script** is given a copy of a file and writes the repaired one.
 
-PlexFixer works out what is wrong with each file and runs the repairs you have bound to those flags.
+Video File Fixer works out what is wrong with each file and runs the repairs you have bound to those flags.
 
 There are two worked examples:
 
@@ -75,7 +75,7 @@ So a slow script slows the first scan and nothing after it. Turning a check scri
 
 This section is for script authors who want to know what is stored. The form writes it; nobody needs to.
 
-Each script is a folder, `checks/<id>/` or `repairs/<id>/`, in PlexFixer's data directory, holding the script's files and a `plugin.json`:
+Each script is a folder, `checks/<id>/` or `repairs/<id>/`, in Video File Fixer's data directory, holding the script's files and a `plugin.json`:
 
 ```jsonc
 {
@@ -121,8 +121,8 @@ One JSON document is written to stdin, and then stdin is closed:
 {
   "protocol": 1,
   "script": { "id": "subtitle-scrub", "version": "1.0.0" },
-  "input": "/Movies/.plexfixer-…-Film.mp4",          // read this
-  "output": "/Movies/.plexfixer-…-script1-Film.mp4",  // write the repaired file here
+  "input": "/Movies/.videofilefixer-…-Film.mp4",          // read this
+  "output": "/Movies/.videofilefixer-…-script1-Film.mp4",  // write the repaired file here
   "flags": ["user.unscrubbed-subtitles"],              // the flags on this file bound to you
   "params": { "patterns": ["www\\."] },               // your parameters, resolved
   "file": { "path": "/Movies/Film.mkv", "container": "matroska", "streams": [ ... ], "tags": { ... } },

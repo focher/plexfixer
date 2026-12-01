@@ -362,7 +362,7 @@ async function copyOnto(
 export function scriptTemporaryPathFor(outputPath: string, host: RepairHost, step: number): string {
   const dir = host.paths.dirname(outputPath)
   const base = host.paths.basename(outputPath)
-  return host.paths.join(dir, `.plexfixer-${temporaryTag()}-script${step + 1}-${base}`)
+  return host.paths.join(dir, `.videofilefixer-${temporaryTag()}-script${step + 1}-${base}`)
 }
 
 /** Append " (2)", " (3)" … until the path is free. */

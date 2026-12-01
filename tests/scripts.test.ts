@@ -128,7 +128,7 @@ describe('a flag bound to a script', () => {
   })
 
   it('stops matching once the file carries the tag the script writes', () => {
-    const done = { ...subtitled, tags: { PLEXFIXER_SCRUBBED: '1.0.0' } }
+    const done = { ...subtitled, tags: { VIDEOFILEFIXER_SCRUBBED: '1.0.0' } }
     expect(analyzeFile(done, withScrub()).findings.map((f) => f.code)).not.toContain(RULE_ID)
   })
 })
@@ -148,7 +148,7 @@ const PYTHON = find('python3')
 
 let dir: string
 beforeAll(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'plexfixer-scripts-'))
+  dir = await mkdtemp(join(tmpdir(), 'videofilefixer-scripts-'))
 })
 afterAll(async () => {
   if (dir) await rm(dir, { recursive: true, force: true })
@@ -222,7 +222,7 @@ describe.runIf(Boolean(FFMPEG && FFPROBE && PYTHON))('the subtitle scrub, throug
     expect(stdout.trim().startsWith('1\n')).toBe(true)
 
     const after = await probeFile(finished!.outputPath, { ffprobePath: FFPROBE!, host })
-    expect(Object.keys(after.tags).map((tag) => tag.toLowerCase())).toContain('plexfixer_scrubbed')
+    expect(Object.keys(after.tags).map((tag) => tag.toLowerCase())).toContain('videofilefixer_scrubbed')
     expect(analyzeFile(after, settings).findings.map((f) => f.code)).not.toContain(RULE_ID)
   })
 

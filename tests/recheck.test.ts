@@ -85,7 +85,7 @@ const FFPROBE = find('ffprobe')
 
 let dir: string
 beforeAll(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'plexfixer-recheck-'))
+  dir = await mkdtemp(join(tmpdir(), 'videofilefixer-recheck-'))
 })
 afterAll(async () => {
   if (dir) await rm(dir, { recursive: true, force: true })
