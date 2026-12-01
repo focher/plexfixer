@@ -6,6 +6,7 @@ import type { RepairModule } from '../framework.js'
 
 export const retagHevc: RepairModule = {
   id: 'repair.retag-hevc',
+  writes: 'remux',
   title: 'Retag HEVC for Apple clients',
   summary: 'Rewrites the codec tag from hev1 to hvc1 — metadata only',
   whatItDoes:

@@ -7,6 +7,7 @@ import { formatLevel } from '../../rules.js'
 
 export const relabelH264Level: RepairModule = {
   id: 'repair.relabel-h264-level',
+  writes: 'remux',
   title: 'Relabel the H.264 level',
   summary: 'Corrects an over-stated level without re-encoding anything',
   whatItDoes:

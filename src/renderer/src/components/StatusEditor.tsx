@@ -388,7 +388,7 @@ export default function StatusEditor({
           return (
             <div className={`status-tile stat ${status.tone}`} key={status.id}>
               <div className="status-tile-fields">
-                <label>
+                <label className="wide">
                   Name
                   <input type="text" value={status.label} onChange={(event) => set({ label: event.target.value })} />
                 </label>

@@ -14,9 +14,14 @@
  * - **Dragging is never the only way.** Every palette item is a button as well
  *   as a drag source, because dragging on a trackpad is a chore and with a
  *   keyboard it is nothing at all.
+ *
+ * The drag follows the pointer rather than using HTML drag and drop. The
+ * window takes native file drops (a folder dropped on the app opens it), and
+ * with that on, the webview never hands the page a `drop`: a chip lifts and
+ * follows the pointer, and then nothing happens. Pointer events always arrive.
  */
 
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import type { ParsedScript, ScriptCondition } from '@shared/plex/modules/script/parse.js'
 import {
   addCondition,
@@ -36,25 +41,92 @@ import {
   type SubjectScope
 } from '@shared/plex/modules/script/vocabulary.js'
 
-/** What a drag is carrying. Sent as plain text: custom MIME types are patchy in webviews. */
+/** What a drag is carrying. */
 interface Payload {
-  videofilefixer: 'subject' | 'fix' | 'move'
+  kind: 'subject' | 'fix' | 'move'
   value: string
 }
 
-function readPayload(event: React.DragEvent): Payload | undefined {
-  try {
-    const parsed: unknown = JSON.parse(event.dataTransfer.getData('text/plain'))
-    if (typeof parsed === 'object' && parsed !== null && 'videofilefixer' in parsed) return parsed as Payload
-  } catch {
-    /* something else was dragged in; ignore it */
-  }
-  return undefined
+/** Where a drag would land: a zone, and in the `when` zone, the condition it goes before. */
+interface Target {
+  zone: 'when' | 'fix'
+  at?: number
 }
 
-function setPayload(event: React.DragEvent, payload: Payload): void {
-  event.dataTransfer.setData('text/plain', JSON.stringify(payload))
-  event.dataTransfer.effectAllowed = 'copyMove'
+/** A drag under way: what it carries, where the pointer is, and where it would land. */
+interface Drag {
+  payload: Payload
+  label: string
+  x: number
+  y: number
+  target?: Target
+}
+
+/** How far the pointer has to travel before a press becomes a drag, so a click stays a click. */
+const DRAG_THRESHOLD = 5
+
+function targetAt(x: number, y: number): Target | undefined {
+  const element = document.elementFromPoint(x, y)
+  const zone = element?.closest<HTMLElement>('[data-drop-zone]')?.dataset.dropZone
+  if (zone !== 'when' && zone !== 'fix') return undefined
+  const at = element?.closest<HTMLElement>('[data-drop-index]')?.dataset.dropIndex
+  return { zone, at: at === undefined ? undefined : Number(at) }
+}
+
+/**
+ * Dragging by pointer: `start` goes on a press, and `onDrop` hears where it
+ * was let go. The drag is followed on the window, so it keeps going wherever
+ * the pointer goes. A press that ends up a drag swallows the click after it,
+ * so dropping a palette item does not also add it a second time.
+ */
+function usePointerDrag(onDrop: (payload: Payload, target: Target) => void): {
+  drag: Drag | undefined
+  start: (payload: Payload, label: string) => (event: React.PointerEvent) => void
+  click: (action: () => void) => () => void
+} {
+  const [drag, setDrag] = useState<Drag>()
+  const dragged = useRef(false)
+
+  const start =
+    (payload: Payload, label: string) =>
+    (event: React.PointerEvent): void => {
+      if (event.button !== 0) return
+      // Keeps the press from selecting text on its way across the dialog.
+      event.preventDefault()
+      dragged.current = false
+      const from = { x: event.clientX, y: event.clientY }
+      const follow = (move: PointerEvent): void => {
+        if (!dragged.current && Math.hypot(move.clientX - from.x, move.clientY - from.y) < DRAG_THRESHOLD) return
+        dragged.current = true
+        setDrag({ payload, label, x: move.clientX, y: move.clientY, target: targetAt(move.clientX, move.clientY) })
+      }
+      const stop = (): void => {
+        window.removeEventListener('pointermove', follow)
+        window.removeEventListener('pointerup', release)
+        window.removeEventListener('pointercancel', stop)
+        setDrag(undefined)
+      }
+      const release = (up: PointerEvent): void => {
+        stop()
+        const target = dragged.current ? targetAt(up.clientX, up.clientY) : undefined
+        if (target) onDrop(payload, target)
+        // The click a release can fire comes straight after it; past that, a
+        // click is somebody's own again — one let go away from the item never
+        // gets a click to swallow, and must not leave the next one swallowed.
+        setTimeout(() => {
+          dragged.current = false
+        })
+      }
+      window.addEventListener('pointermove', follow)
+      window.addEventListener('pointerup', release)
+      window.addEventListener('pointercancel', stop)
+    }
+
+  const click = (action: () => void) => (): void => {
+    if (!dragged.current) action()
+  }
+
+  return { drag, start, click }
 }
 
 /**
@@ -82,7 +154,6 @@ export default function RuleBlocks({
   script: ParsedScript
   onChange: (next: ParsedScript) => void
 }): React.JSX.Element {
-  const [dragOver, setDragOver] = useState<'when' | 'fix' | undefined>()
   const [showProse, setShowProse] = useState(
     script.summary !== undefined ||
       script.whatItDoes !== undefined ||
@@ -107,30 +178,20 @@ export default function RuleBlocks({
     onChange({ ...script, report: { ...report, ...patch } })
   }
 
-  const dropped = (event: React.DragEvent, into: 'when' | 'fix', at?: number): void => {
-    event.preventDefault()
-    // A block sits inside its zone, so a drop on one would otherwise be handled
-    // twice: once by the block and again by the zone around it. The second
-    // handler works from the script as it was before the first ran, so it does
-    // not just repeat the move — it undoes it.
-    event.stopPropagation()
-    setDragOver(undefined)
-    const payload = readPayload(event)
-    if (!payload) return
-    if (payload.videofilefixer === 'subject' && into === 'when') addSubject(payload.value, at)
-    if (payload.videofilefixer === 'fix' && into === 'fix') add(payload.value)
-    if (payload.videofilefixer === 'move' && into === 'when') {
-      move(Number(payload.value), at ?? script.conditions.length)
-    }
-  }
+  // Something only lands where it belongs: a subject or a move in `when`, a repair in `fix`.
+  const fits = (payload: Payload, target: Target | undefined): target is Target =>
+    target !== undefined && (payload.kind === 'fix') === (target.zone === 'fix')
 
-  const allow = (event: React.DragEvent, zone: 'when' | 'fix'): void => {
-    event.preventDefault()
-    setDragOver(zone)
-  }
+  const { drag, start, click } = usePointerDrag((payload, target) => {
+    if (!fits(payload, target)) return
+    if (payload.kind === 'subject') addSubject(payload.value, target.at)
+    if (payload.kind === 'fix') add(payload.value)
+    if (payload.kind === 'move') move(Number(payload.value), target.at ?? script.conditions.length)
+  })
+  const landing = drag && fits(drag.payload, drag.target) ? drag.target : undefined
 
   return (
-    <div className="blocks">
+    <div className={`blocks${drag ? ' dragging' : ''}`}>
       <div className="blocks-rule">
         <label className="block-field">
           <span>Call this rule</span>
@@ -145,12 +206,7 @@ export default function RuleBlocks({
         <h4 className="block-heading">
           When <span className="block-note">all of these are true</span>
         </h4>
-        <div
-          className={`block-zone${dragOver === 'when' ? ' over' : ''}`}
-          onDragOver={(event) => allow(event, 'when')}
-          onDragLeave={() => setDragOver(undefined)}
-          onDrop={(event) => dropped(event, 'when')}
-        >
+        <div className={`block-zone${landing?.zone === 'when' ? ' over' : ''}`} data-drop-zone="when">
           {script.conditions.length === 0 ? (
             <p className="block-empty">Drag something to ask about here, or click it in the list.</p>
           ) : (
@@ -160,8 +216,10 @@ export default function RuleBlocks({
                 condition={condition}
                 onEdit={(operator, value) => edit(index, operator, value)}
                 onRemove={() => remove(index)}
-                onDragStart={(event) => setPayload(event, { videofilefixer: 'move', value: String(index) })}
-                onDropBefore={(event) => dropped(event, 'when', index)}
+                index={index}
+                dragging={drag?.payload.kind === 'move' && drag.payload.value === String(index)}
+                dropBefore={landing?.zone === 'when' && landing.at === index}
+                onGrab={start({ kind: 'move', value: String(index) }, condition.subject.name)}
               />
             ))
           )}
@@ -211,12 +269,7 @@ export default function RuleBlocks({
         <h4 className="block-heading">
           Then ask for <span className="block-note">repairs the app already has</span>
         </h4>
-        <div
-          className={`block-zone${dragOver === 'fix' ? ' over' : ''}`}
-          onDragOver={(event) => allow(event, 'fix')}
-          onDragLeave={() => setDragOver(undefined)}
-          onDrop={(event) => dropped(event, 'fix')}
-        >
+        <div className={`block-zone${landing?.zone === 'fix' ? ' over' : ''}`} data-drop-zone="fix">
           {script.fixes.length === 0 ? (
             <p className="block-empty">Nothing — this rule only reports. Drag a repair here to change that.</p>
           ) : (
@@ -276,8 +329,8 @@ export default function RuleBlocks({
                 key={subject.name}
                 label={subject.name}
                 hint={subject.describe}
-                onAdd={() => addSubject(subject.name)}
-                onDragStart={(event) => setPayload(event, { videofilefixer: 'subject', value: subject.name })}
+                onAdd={click(() => addSubject(subject.name))}
+                onGrab={start({ kind: 'subject', value: subject.name }, subject.name)}
               />
             ))}
           </React.Fragment>
@@ -290,11 +343,17 @@ export default function RuleBlocks({
             label={fix.name}
             hint={fix.describe}
             disabled={script.fixes.includes(fix.name)}
-            onAdd={() => add(fix.name)}
-            onDragStart={(event) => setPayload(event, { videofilefixer: 'fix', value: fix.name })}
+            onAdd={click(() => add(fix.name))}
+            onGrab={start({ kind: 'fix', value: fix.name }, fix.name)}
           />
         ))}
       </aside>
+
+      {drag ? (
+        <div className="block-ghost" style={{ left: drag.x, top: drag.y }} aria-hidden="true">
+          {drag.label}
+        </div>
+      ) : null}
     </div>
   )
 }
@@ -304,22 +363,21 @@ function PaletteItem({
   hint,
   disabled,
   onAdd,
-  onDragStart
+  onGrab
 }: {
   label: string
   hint: string
   disabled?: boolean
   onAdd: () => void
-  onDragStart: (event: React.DragEvent) => void
+  onGrab: (event: React.PointerEvent) => void
 }): React.JSX.Element {
   return (
     <button
       type="button"
       className="palette-item"
-      draggable={!disabled}
       disabled={disabled}
       title={disabled ? 'Already in this rule' : hint}
-      onDragStart={onDragStart}
+      onPointerDown={disabled ? undefined : onGrab}
       onClick={onAdd}
     >
       <span className="palette-name">{label}</span>
@@ -333,14 +391,21 @@ function ConditionBlock({
   condition,
   onEdit,
   onRemove,
-  onDragStart,
-  onDropBefore
+  index,
+  dragging,
+  dropBefore,
+  onGrab
 }: {
   condition: ScriptCondition
   onEdit: (operator: string, value: string) => void
   onRemove: () => void
-  onDragStart: (event: React.DragEvent) => void
-  onDropBefore: (event: React.DragEvent) => void
+  /** Its place in the list, so a drag can tell which condition the pointer is over. */
+  index: number
+  dragging: boolean
+  /** A drag would put something in front of this condition. */
+  dropBefore: boolean
+  /** A press on the grip; the rest of the block is its fields. */
+  onGrab: (event: React.PointerEvent) => void
 }): React.JSX.Element {
   const { subject, operator, values } = condition
   const usable = OPERATORS.filter((candidate) => candidate.types.includes(subject.type))
@@ -368,13 +433,10 @@ function ConditionBlock({
 
   return (
     <div
-      className="block block-when"
-      draggable
-      onDragStart={onDragStart}
-      onDragOver={(event) => event.preventDefault()}
-      onDrop={onDropBefore}
+      className={`block block-when${dragging ? ' dragging' : ''}${dropBefore ? ' drop-before' : ''}`}
+      data-drop-index={index}
     >
-      <span className="block-grip" aria-hidden="true">
+      <span className="block-grip" aria-hidden="true" title="Drag to move" onPointerDown={onGrab}>
         ⠿
       </span>
       <span className="block-subject" title={subject.describe}>

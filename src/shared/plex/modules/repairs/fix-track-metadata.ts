@@ -7,6 +7,7 @@ import { languageName } from '../../../languages.js'
 
 export const fixTrackMetadata: RepairModule = {
   id: 'repair.fix-track-metadata',
+  writes: 'in-place-or-remux',
   title: 'Fix track languages and flags',
   summary: 'Writes the language tags and default/forced flags the checks worked out',
   whatItDoes:

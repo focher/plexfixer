@@ -31,6 +31,9 @@ import { FlagEditor, ParamEditor, ParamField, RecheckToggle } from './ParamEdito
 import ScriptsSection from './ScriptsSection.js'
 import type { ScriptInfo } from '@shared/plex/scripts/manifest.js'
 import CatalogSection from './CatalogSection.js'
+import { moved } from '@shared/plex/scripts/order.js'
+import { useReorder, type RowMove } from '../useReorder.js'
+import { WRITES_LABEL, type RepairWrites } from '@shared/plex/writes.js'
 import { DEFAULT_CATALOG, catalogFor, flagDef, resolveCatalog } from '@shared/plex/catalog/resolve.js'
 import { changedCount, isChanged, resetEntry, resetSection, setField } from '@shared/plex/catalog/edit.js'
 import type { Catalog } from '@shared/plex/catalog/types.js'
@@ -200,7 +203,8 @@ export default function SettingsPanel(props: SettingsPanelProps): React.JSX.Elem
         {section === 'languages' ? <LanguagesSection {...props} /> : null}
         {section === 'modes' ? <ModesSection {...props} /> : null}
         {section === 'compatibility' ? <CompatibilitySection {...props} /> : null}
-        {section === 'modules' ? <ModulesSection {...props} /> : null}
+        {section === 'checks' ? <ChecksSection {...props} /> : null}
+        {section === 'repairs' ? <RepairsSection {...props} /> : null}
         {section === 'metadata' ? <MetadataSection {...props} /> : null}
         {section === 'services' ? <ServicesSection {...props} /> : null}
         {section === 'subtitles' ? <SubtitlesSection {...props} /> : null}
@@ -239,10 +243,16 @@ function ModuleRow({
   onReset,
   problems,
   says,
+  move,
+  writes,
   children
 }: {
   module: ModuleDescription
   enabled: boolean
+  /** Only the user's own rules and scripts have an order to change; a built-in one runs where it ships. */
+  move?: RowMove
+  /** For a repair: in place, a remux or a re-encode — what running it costs. */
+  writes?: RepairWrites
   /** How it is set up now, in a line: shown under its summary. */
   says?: string
   /** "Reports" for a check, "Fixes" for a repair — and what. */
@@ -264,8 +274,13 @@ function ModuleRow({
   const broken = (problems?.length ?? 0) > 0
 
   return (
-    <div className={`module${enabled && !broken ? '' : ' off'}`}>
+    <div className={`module${enabled && !broken ? '' : ' off'}${move?.state ? ` ${move.state}` : ''}`} {...move?.row}>
       <div className="module-head">
+        {move ? (
+          <span className="module-handle" aria-hidden="true" title="Drag to change the order" {...move.handle}>
+            ⋮⋮
+          </span>
+        ) : null}
         <input
           type="checkbox"
           checked={enabled}
@@ -286,12 +301,41 @@ function ModuleRow({
             <span className="module-summary">{module.summary}</span>
             {says ? <span className="module-says">{says}</span> : null}
           </span>
+          {writes ? (
+            <span className={`module-writes ${writes}`} title={WRITES_LABEL[writes].hint}>
+              {WRITES_LABEL[writes].label}
+            </span>
+          ) : null}
           {broken ? <span className="module-broken">Will not run</span> : null}
           <span className="module-state">{broken ? '' : enabled ? 'On' : 'Off'}</span>
           <span className="module-caret" aria-hidden="true">
             {open ? '▴' : '▾'}
           </span>
         </button>
+        {move ? (
+          <span className="module-move">
+            <button
+              type="button"
+              className="ghost"
+              disabled={!move.onUp}
+              onClick={move.onUp}
+              aria-label={`Move ${module.title} up`}
+              title="Run earlier"
+            >
+              ↑
+            </button>
+            <button
+              type="button"
+              className="ghost"
+              disabled={!move.onDown}
+              onClick={move.onDown}
+              aria-label={`Move ${module.title} down`}
+              title="Run later"
+            >
+              ↓
+            </button>
+          </span>
+        ) : null}
         {onReset ? (
           <button type="button" className="ghost module-action" onClick={onReset} title="Back to how it shipped">
             Reset
@@ -336,6 +380,14 @@ function ModuleRow({
           <p>{module.whatItDoes}</p>
           <h4>How it works</h4>
           <p>{module.howItWorks}</p>
+          {writes ? (
+            <>
+              <h4>How it writes the file</h4>
+              <p>
+                {WRITES_LABEL[writes].label}. {WRITES_LABEL[writes].hint}
+              </p>
+            </>
+          ) : null}
           <h4>If you turn it off</h4>
           <p>{module.ifDisabled}</p>
           {children}
@@ -401,12 +453,18 @@ function repairSays(id: string, on: boolean, catalog: Catalog, changed: boolean)
     .join(' · ')
 }
 
-function ModulesSection(props: SettingsPanelProps): React.JSX.Element {
-  // Everything here is edited as a draft, like the status tiles, and saved
-  // together: `settings` below is what the section shows — saved settings with
-  // the draft over them — and `set` puts a change into the draft. Your own
-  // rules are the exception: the rule editor saves a rule when you press its
-  // own Save, as it always has.
+/**
+ * What Checks and Repairs share: a draft of the switches, settings and flags,
+ * saved together, and the user's scripts read from disk.
+ *
+ * Everything is edited as a draft, like the status tiles, and saved together:
+ * `settings` is what the section shows — saved settings with the draft over
+ * them — and `set` puts a change into the draft. Anything that is not part of
+ * the draft (your own rules, and the order your rules and scripts run in) goes
+ * through at once. Only one section is on screen at a time, so each has its
+ * own draft, and leaving the section drops what was not saved.
+ */
+function useModulesDraft(props: SettingsPanelProps) {
   const saved: ModulesDraft = {
     catalog: props.settings.catalog,
     disabledModules: props.settings.disabledModules,
@@ -432,24 +490,42 @@ function ModulesSection(props: SettingsPanelProps): React.JSX.Element {
     setDraft((previous) => (previous ? { ...previous, catalog: change(previous.catalog) } : previous))
   }
   const changed = draft !== undefined && JSON.stringify(draft) !== JSON.stringify(saved)
-  // Only what this draft breaks stops it saving; anything already ignored is said under Statuses & catalog.
+  // Only what this draft breaks stops it saving; anything already ignored is said under Statuses.
   const savedProblems = new Set(resolveCatalog(DEFAULT_CATALOG, saved.catalog).problems)
   const problems = draft
     ? resolveCatalog(DEFAULT_CATALOG, draft.catalog).problems.filter((problem) => !savedProblems.has(problem))
     : []
-  const saveDraft = (): void => {
+  const save = (): void => {
     if (!draft || problems.length > 0) return
     props.onChange(draft)
     setDraft(undefined)
   }
+  const discard = (): void => setDraft(undefined)
 
-  // `undefined` means no editor is open; an entry with no id is a new rule.
-  const [editing, setEditing] = useState<{ id?: string; script: string } | undefined>()
+  /** A rule of your own deleted: saved at once, with nothing left pointing at it in the settings or the draft. */
+  const removeRule = (id: string): void => {
+    const without = (list: readonly string[]): string[] => list.filter((entry) => entry !== id)
+    props.onChange({
+      userModules: props.settings.userModules.filter((record) => record.id !== id),
+      disabledModules: without(props.settings.disabledModules),
+      enabledModules: without(props.settings.enabledModules)
+    })
+    setDraft((previous) =>
+      previous
+        ? {
+            ...previous,
+            disabledModules: without(previous.disabledModules),
+            enabledModules: without(previous.enabledModules)
+          }
+        : previous
+    )
+  }
 
   const catalog = catalogFor(settings)
 
   // Scripts are files on disk, not settings: read when the section opens,
-  // and again on Reload or after approving one.
+  // and again on Reload or after approving one. Both kinds are read either
+  // way, because a check's flags can be bound to a repair script.
   const [scripts, setScripts] = useState<{ checks: ScriptInfo[]; repairs: ScriptInfo[] }>({ checks: [], repairs: [] })
   const [scriptsError, setScriptsError] = useState<string>()
   const loadScripts = useCallback(async (): Promise<void> => {
@@ -492,146 +568,165 @@ function ModulesSection(props: SettingsPanelProps): React.JSX.Element {
           })
       : undefined
 
-  const userModules = readUserModules(settings)
-  // Both kinds of "not running": switched off, and never switched on.
-  const offCount = [
-    ...CHECK_MODULES.filter((module) => !builtInOn('checks', module)),
-    ...REPAIR_MODULES.filter((module) => !builtInOn('repairs', module)),
-    ...userModules.filter((module) => !isModuleEnabled(module, settings))
-  ].length
-  const total = CHECK_MODULES.length + REPAIR_MODULES.length + userModules.length
-  // Back to how they shipped: what ships on is on, and what ships off — a
-  // module somebody switched on — is off again.
-  const putThemAllBack = (): void => {
-    const all = [
-      ...CHECK_MODULES.map((module) => ['checks', module.id] as const),
-      ...REPAIR_MODULES.map((module) => ['repairs', module.id] as const)
-    ]
+  /**
+   * Back to how they shipped, for one section: what ships on is on, and what
+   * ships off — a module somebody switched on — is off again. `ids` are the
+   * modules of this section that are switched in the two lists.
+   */
+  const putBack = (section: 'checks' | 'repairs', builtIn: readonly ModuleSwitch[], ids: ReadonlySet<string>): void => {
     set({
-      disabledModules: [],
-      enabledModules: [],
-      catalog: all.reduce((patch, [section, id]) => setField(patch, section, id, 'enabled', true), settings.catalog)
+      disabledModules: settings.disabledModules.filter((id) => !ids.has(id)),
+      enabledModules: settings.enabledModules.filter((id) => !ids.has(id)),
+      catalog: builtIn.reduce((patch, module) => setField(patch, section, module.id, 'enabled', true), settings.catalog)
     })
   }
 
-  const save = (script: string): void => {
-    const list = [...settings.userModules]
-    if (editing?.id) {
-      const at = list.findIndex((record) => record.id === editing.id)
-      // The id never changes with the script: it is what "switched off" is
-      // remembered against, and renaming a rule should not switch it back on.
-      if (at >= 0) list[at] = { ...list[at], script }
-    } else {
-      const name = parseScript(script).script?.name ?? 'rule'
-      list.push({ id: newUserModuleId(name, list.map((record) => record.id)), script })
-    }
-    set({ userModules: list })
+  return {
+    settings,
+    set,
+    commit,
+    changed,
+    problems,
+    save,
+    discard,
+    removeRule,
+    catalog,
+    scripts,
+    scriptsError,
+    setScriptsError,
+    loadScripts,
+    toggle,
+    toggleBuiltIn,
+    builtInOn,
+    resetOf,
+    putBack
+  }
+}
+
+/** How many of a section are not running, with the way back to how it shipped. */
+function ModulesStatus({
+  off,
+  total,
+  canPutBack,
+  onPutBack
+}: {
+  off: number
+  total: number
+  canPutBack: boolean
+  onPutBack: () => void
+}): React.JSX.Element {
+  return (
+    <div className="modules-actions">
+      <span className="muted">{off === 0 ? 'Everything is on.' : `${off} not running — ${total - off} still on.`}</span>
+      <span className="spacer" />
+      <button className="ghost" disabled={!canPutBack} onClick={onPutBack}>
+        Put them all back
+      </button>
+    </div>
+  )
+}
+
+/** Stays in view under the list, so unsaved changes are never out of sight. */
+function ModulesSaveBar({
+  changed,
+  problems,
+  label,
+  onDiscard,
+  onSave
+}: {
+  changed: boolean
+  problems: readonly string[]
+  /** What Save saves: "checks" or "repairs". */
+  label: string
+  onDiscard: () => void
+  onSave: () => void
+}): React.JSX.Element {
+  return (
+    <div className={`modules-savebar${changed ? ' pending' : ''}`}>
+      {problems.length > 0 ? (
+        <ul className="module-problems">
+          {problems.map((problem) => (
+            <li key={problem}>{problem}</li>
+          ))}
+        </ul>
+      ) : null}
+      <div className="modules-actions">
+        <span className="muted">{changed ? 'You have changes that are not saved yet.' : 'Everything here is saved.'}</span>
+        <span className="spacer" />
+        <button className="ghost" disabled={!changed} onClick={onDiscard}>
+          Discard changes
+        </button>
+        <button disabled={!changed || problems.length > 0} onClick={onSave}>
+          Save {label}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function ChecksSection(props: SettingsPanelProps): React.JSX.Element {
+  const draft = useModulesDraft(props)
+  const { settings, set, catalog, scripts, builtInOn, resetOf } = draft
+
+  // `undefined` means no editor is open; an entry with no id is a new rule.
+  const [editing, setEditing] = useState<{ id?: string; script: string } | undefined>()
+
+  const userModules = readUserModules(settings)
+  const moveRule = useReorder(userModules.length, (from, to) =>
+    set({ userModules: moved(settings.userModules, from, to) })
+  )
+
+  // Both kinds of "not running": switched off, and never switched on.
+  const off = [
+    ...CHECK_MODULES.filter((module) => !builtInOn('checks', module)),
+    ...userModules.filter((module) => !isModuleEnabled(module, settings))
+  ].length
+  const ids = new Set([...CHECK_MODULES, ...userModules].map((module) => module.id))
+  const switched = [...settings.disabledModules, ...settings.enabledModules].some((id) => ids.has(id))
+
+  const saveRule = (script: string): void => {
+    const list = settings.userModules
+    // The id never changes with the script: it is what "switched off" is
+    // remembered against, and renaming a rule should not switch it back on.
+    const next = editing?.id
+      ? list.map((record) => (record.id === editing.id ? { ...record, script } : record))
+      : [
+          ...list,
+          {
+            id: newUserModuleId(parseScript(script).script?.name ?? 'rule', list.map((record) => record.id)),
+            script
+          }
+        ]
+    set({ userModules: next })
     setEditing(undefined)
   }
 
-  const remove = (id: string): void => {
-    // Deleting a rule is saved at once, like writing one; nothing should be
-    // left behind pointing at it, in the saved settings or the draft.
-    const without = (list: readonly string[]): string[] => list.filter((entry) => entry !== id)
-    props.onChange({
-      userModules: settings.userModules.filter((record) => record.id !== id),
-      disabledModules: without(props.settings.disabledModules),
-      enabledModules: without(props.settings.enabledModules)
-    })
-    setDraft((previous) =>
-      previous
-        ? {
-            ...previous,
-            disabledModules: without(previous.disabledModules),
-            enabledModules: without(previous.enabledModules)
-          }
-        : previous
-    )
-  }
-
-  const groupReset = (section: 'checks' | 'repairs', label: string): React.JSX.Element => (
-    <button
-      className="ghost"
-      disabled={changedCount(settings.catalog, section) === 0 && (section === 'repairs' || changedCount(settings.catalog, 'flags') === 0)}
-      onClick={() =>
-        set({
-          catalog:
-            section === 'checks'
-              ? resetSection(resetSection(settings.catalog, 'checks'), 'flags')
-              : resetSection(settings.catalog, 'repairs')
-        })
-      }
-      title={section === 'checks' ? 'Every check and every flag back to how it shipped' : 'Every repair back to how it shipped'}
-    >
-      Reset all {label}
-    </button>
-  )
-
   return (
     <section>
-      <h3>Checks &amp; repairs</h3>
+      <h3>Checks</h3>
       <p className="section-hint">
-        Every rule the app knows, one at a time. A <strong>check</strong> looks for one thing that can be wrong with a
-        file; a <strong>repair</strong> does one thing about it. Open any of them to read what it looks for, how it
-        decides, and what you give up by switching it off. Switching a check off means it is never reported; switching
-        a repair off means the problem is still reported, but listed as something the app will not fix.
+        A <strong>check</strong> looks for one thing that can be wrong with a file. Open any of them to read what it
+        looks for, how it decides, and what you give up by switching it off. Switching a check off means it is never
+        reported. The system checks ship with the app; your own run after them, in the order they are listed.
       </p>
 
-      <div className="modules-actions">
-        <span className="muted">
-          {offCount === 0 ? 'Everything is on.' : `${offCount} not running — ${total - offCount} still on.`}
-        </span>
-        <span className="spacer" />
-        <button
-          className="ghost"
-          disabled={offCount === 0 && settings.enabledModules.length === 0}
-          onClick={putThemAllBack}
-        >
-          Put them all back
-        </button>
-      </div>
-
-      <h4 className="modules-heading">Your own rules</h4>
-      <p className="section-hint">
-        Rules you write yourself, in a few lines each. They run after everything below and can report what they find
-        and ask for a repair the app already has — they cannot invent a new way of writing a file.
-      </p>
-      {userModules.length > 0 ? (
-        <div className="modules">
-          {userModules.map((read) => (
-            <ModuleRow
-              key={read.id}
-              module={
-                read.module ?? {
-                  id: read.id,
-                  title: read.title,
-                  summary: 'This rule has mistakes in it and is not running',
-                  whatItDoes: 'Nothing, until the problems below are fixed.',
-                  howItWorks: 'A rule that cannot be read is left out of the scan rather than guessed at.',
-                  ifDisabled: 'It is already not running.'
-                }
-              }
-              enabled={isModuleEnabled({ id: read.id }, settings) && read.problems.length === 0}
-              problems={read.problems}
-              reports={{ label: 'Reports', codes: read.module?.raises ?? [] }}
-              onToggle={(enabled) => toggle({ id: read.id }, enabled)}
-              onEdit={() => setEditing({ id: read.id, script: read.script })}
-              onDelete={() => remove(read.id)}
-            >
-              <FlagEditor flags={read.module?.raises ?? []} settings={settings} scripts={scripts.repairs} onChange={set} />
-            </ModuleRow>
-          ))}
-        </div>
-      ) : (
-        <p className="muted modules-empty">You have not written any rules yet.</p>
-      )}
-      <div className="modules-actions">
-        <button onClick={() => setEditing({ script: NEW_RULE_TEMPLATE })}>New rule</button>
-      </div>
+      <ModulesStatus
+        off={off}
+        total={CHECK_MODULES.length + userModules.length}
+        canPutBack={off > 0 || switched}
+        onPutBack={() => draft.putBack('checks', CHECK_MODULES, ids)}
+      />
 
       <div className="modules-heading-row">
-        <h4 className="modules-heading">Checks — what the app looks for</h4>
-        {groupReset('checks', 'checks')}
+        <h4 className="modules-heading">System</h4>
+        <button
+          className="ghost"
+          disabled={changedCount(settings.catalog, 'checks') === 0 && changedCount(settings.catalog, 'flags') === 0}
+          onClick={() => set({ catalog: resetSection(resetSection(settings.catalog, 'checks'), 'flags') })}
+          title="Every check and every flag back to how it shipped"
+        >
+          Reset all checks
+        </button>
       </div>
       <div className="modules">
         {CHECK_MODULES.map((module) => (
@@ -640,7 +735,7 @@ function ModulesSection(props: SettingsPanelProps): React.JSX.Element {
             module={module}
             enabled={builtInOn('checks', module)}
             reports={{ label: 'Reports', codes: module.raises }}
-            onToggle={(enabled) => toggleBuiltIn('checks', module, enabled)}
+            onToggle={(enabled) => draft.toggleBuiltIn('checks', module, enabled)}
             onReset={resetOf('checks', module.id, module.raises)}
             says={checkSays(
               builtInOn('checks', module),
@@ -656,9 +751,125 @@ function ModulesSection(props: SettingsPanelProps): React.JSX.Element {
         ))}
       </div>
 
+      <h4 className="modules-heading">Custom</h4>
+
+      <h5 className="modules-subheading">Rules</h5>
+      <p className="section-hint">
+        Rules you write yourself, in a few lines each. They can report what they find and ask for a repair the app
+        already has — they cannot invent a new way of writing a file. They run top to bottom; drag one by its handle,
+        or use its arrows, to change where it runs.
+      </p>
+      {userModules.length > 0 ? (
+        <div className="modules">
+          {userModules.map((read, index) => (
+            <ModuleRow
+              key={read.id}
+              module={
+                read.module ?? {
+                  id: read.id,
+                  title: read.title,
+                  summary: 'This rule has mistakes in it and is not running',
+                  whatItDoes: 'Nothing, until the problems below are fixed.',
+                  howItWorks: 'A rule that cannot be read is left out of the scan rather than guessed at.',
+                  ifDisabled: 'It is already not running.'
+                }
+              }
+              enabled={isModuleEnabled({ id: read.id }, settings) && read.problems.length === 0}
+              problems={read.problems}
+              reports={{ label: 'Reports', codes: read.module?.raises ?? [] }}
+              onToggle={(enabled) => draft.toggle({ id: read.id }, enabled)}
+              onEdit={() => setEditing({ id: read.id, script: read.script })}
+              onDelete={() => draft.removeRule(read.id)}
+              move={moveRule(index)}
+            >
+              <FlagEditor flags={read.module?.raises ?? []} settings={settings} scripts={scripts.repairs} onChange={set} />
+            </ModuleRow>
+          ))}
+        </div>
+      ) : (
+        <p className="muted modules-empty">You have not written any rules yet.</p>
+      )}
+      <div className="modules-actions">
+        <button onClick={() => setEditing({ script: NEW_RULE_TEMPLATE })}>New rule</button>
+      </div>
+
+      <ScriptsSection
+        kind="checks"
+        scripts={scripts.checks}
+        repairScripts={scripts.repairs}
+        error={draft.scriptsError}
+        onReload={draft.loadScripts}
+        onError={draft.setScriptsError}
+        settings={settings}
+        onChange={set}
+        onCommit={draft.commit}
+        Row={ModuleRow}
+      />
+
+      <p className="muted modules-footnote">
+        The system checks ship with Video File Fixer. Their logic is part of the app, but everything about how they are
+        used is yours to change: open one to tune its settings, rename or discard the flags it raises, or make a flag
+        report-only. Reset puts it back the way it shipped.{' '}
+        {changedCount(settings.catalog, 'checks') + changedCount(settings.catalog, 'flags')} changed from the defaults.
+      </p>
+
+      <ModulesSaveBar
+        changed={draft.changed}
+        problems={draft.problems}
+        label="checks"
+        onDiscard={draft.discard}
+        onSave={draft.save}
+      />
+
+      {editing ? (
+        <ModuleEditor
+          initialScript={editing.script}
+          isNew={editing.id === undefined}
+          onSave={saveRule}
+          onCancel={() => setEditing(undefined)}
+        />
+      ) : null}
+    </section>
+  )
+}
+
+function RepairsSection(props: SettingsPanelProps): React.JSX.Element {
+  const draft = useModulesDraft(props)
+  const { settings, set, catalog, scripts, builtInOn, resetOf } = draft
+
+  const off = REPAIR_MODULES.filter((module) => !builtInOn('repairs', module)).length
+  const ids = new Set(REPAIR_MODULES.map((module) => module.id))
+  const switched = [...settings.disabledModules, ...settings.enabledModules].some((id) => ids.has(id))
+
+  return (
+    <section>
+      <h3>Repairs</h3>
+      <p className="section-hint">
+        A <strong>repair</strong> does one thing about a problem a check found. Open any of them to read what it does,
+        how, and what you give up by switching it off. Switching a repair off means the problem is still reported, but
+        listed as something the app will not fix. Each says how it writes the file: <strong>in place</strong> edits it
+        where it lies and copies nothing; a <strong>remux</strong> copies every stream into a new file, losslessly
+        but in full; a <strong>re-encode</strong> converts audio or video, and loses some quality. The system repairs
+        ship with the app; your own repair scripts run after them, in the order they are listed.
+      </p>
+
+      <ModulesStatus
+        off={off}
+        total={REPAIR_MODULES.length}
+        canPutBack={off > 0 || switched}
+        onPutBack={() => draft.putBack('repairs', REPAIR_MODULES, ids)}
+      />
+
       <div className="modules-heading-row">
-        <h4 className="modules-heading">Repairs — what the app does about it</h4>
-        {groupReset('repairs', 'repairs')}
+        <h4 className="modules-heading">System</h4>
+        <button
+          className="ghost"
+          disabled={changedCount(settings.catalog, 'repairs') === 0}
+          onClick={() => set({ catalog: resetSection(settings.catalog, 'repairs') })}
+          title="Every repair back to how it shipped"
+        >
+          Reset all repairs
+        </button>
       </div>
       <div className="modules">
         {REPAIR_MODULES.map((module) => (
@@ -667,7 +878,8 @@ function ModulesSection(props: SettingsPanelProps): React.JSX.Element {
             module={module}
             enabled={builtInOn('repairs', module)}
             reports={{ label: 'Fixes', codes: module.answers }}
-            onToggle={(enabled) => toggleBuiltIn('repairs', module, enabled)}
+            writes={module.writes}
+            onToggle={(enabled) => draft.toggleBuiltIn('repairs', module, enabled)}
             onReset={resetOf('repairs', module.id, [])}
             says={repairSays(
               module.id,
@@ -682,68 +894,34 @@ function ModulesSection(props: SettingsPanelProps): React.JSX.Element {
         ))}
       </div>
 
-      <ScriptsSection
-        kind="checks"
-        scripts={scripts.checks}
-        repairScripts={scripts.repairs}
-        error={scriptsError}
-        onReload={loadScripts}
-        onError={setScriptsError}
-        settings={settings}
-        onChange={set}
-        onCommit={commit}
-        Row={ModuleRow}
-      />
+      <h4 className="modules-heading">Custom</h4>
+
       <ScriptsSection
         kind="repairs"
         scripts={scripts.repairs}
         repairScripts={scripts.repairs}
-        error={scriptsError}
-        onReload={loadScripts}
-        onError={setScriptsError}
+        error={draft.scriptsError}
+        onReload={draft.loadScripts}
+        onError={draft.setScriptsError}
         settings={settings}
         onChange={set}
-        onCommit={commit}
+        onCommit={draft.commit}
         Row={ModuleRow}
       />
 
       <p className="muted modules-footnote">
-        The checks and repairs above ship with Video File Fixer. Their logic is part of the app, but everything about how
-        they are used is yours to change: open one to tune its settings, rename or discard the flags it raises, or
-        make a flag report-only. Reset puts it back the way it shipped. {changedCount(settings.catalog, 'checks') +
-          changedCount(settings.catalog, 'repairs') +
-          changedCount(settings.catalog, 'flags')}{' '}
-        changed from the defaults.
+        The system repairs ship with Video File Fixer. Their logic is part of the app, but how they are used is yours to
+        change: open one to tune its settings, or to say whether the file is checked again afterwards. Reset puts it
+        back the way it shipped. {changedCount(settings.catalog, 'repairs')} changed from the defaults.
       </p>
 
-      <div className={`modules-savebar${changed ? ' pending' : ''}`}>
-        {problems.length > 0 ? (
-          <ul className="module-problems">
-            {problems.map((problem) => (
-              <li key={problem}>{problem}</li>
-            ))}
-          </ul>
-        ) : null}
-        <div className="modules-actions">
-          <span className="muted">{changed ? 'You have changes that are not saved yet.' : 'Everything here is saved.'}</span>
-          <span className="spacer" />
-          <button className="ghost" disabled={!changed} onClick={() => setDraft(undefined)}>
-            Discard changes
-          </button>
-          <button disabled={!changed || problems.length > 0} onClick={saveDraft}>
-            Save checks &amp; repairs
-          </button>
-        </div>
-      </div>
-
-      {editing ? (
-        <ModuleEditor
-          initialScript={editing.script}
-          isNew={editing.id === undefined}
-          onSave={save}
-          onCancel={() => setEditing(undefined)}
-        />
-      ) : null}
+      <ModulesSaveBar
+        changed={draft.changed}
+        problems={draft.problems}
+        label="repairs"
+        onDiscard={draft.discard}
+        onSave={draft.save}
+      />
     </section>
   )
 }
@@ -1542,7 +1720,7 @@ function CompatibilitySection(props: SettingsPanelProps): React.JSX.Element {
       />
       <ParamField settings={settings} moduleId="check.subtitle-image" param="dropOnMp4" onChange={set} Field={Field} />
       <p className="muted section-hint">
-        These are settings of individual checks and repairs; every other one is under Checks &amp; repairs.
+        These are settings of individual checks and repairs; every other one is under Checks or Repairs.
       </p>
     </section>
   )

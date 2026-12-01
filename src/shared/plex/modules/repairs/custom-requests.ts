@@ -16,6 +16,7 @@ import type { TrackPlanChange } from '../../../types.js'
 
 export const customRequests: RepairModule = {
   id: 'repair.custom-requests',
+  writes: 'remux',
   title: 'Carry out your own rules',
   summary: 'Performs the fixes rules you wrote asked for',
   whatItDoes:

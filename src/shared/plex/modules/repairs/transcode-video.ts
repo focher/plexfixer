@@ -7,6 +7,7 @@ import type { VideoTranscodeSpec } from '../../../types.js'
 
 export const transcodeVideo: RepairModule = {
   id: 'repair.transcode-video',
+  writes: 'reencode',
   title: 'Re-encode video',
   summary: 'Encodes the picture again, once, so it never has to be encoded again',
   whatItDoes:

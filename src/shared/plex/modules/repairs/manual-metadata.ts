@@ -52,6 +52,7 @@ function says(edit: TrackEdit): boolean {
 
 export const manualMetadata: RepairModule = {
   id: 'repair.manual-metadata',
+  writes: 'in-place-or-remux',
   title: 'Metadata you set by hand',
   summary: 'Writes the titles, languages and flags you chose yourself',
   whatItDoes:

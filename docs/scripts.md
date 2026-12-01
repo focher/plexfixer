@@ -3,7 +3,7 @@
 Scripts are your own checks and repairs, written in any language. There are two kinds:
 
 - **A check script** looks at a file and reports flags.
-- **A repair script** is given a copy of a file and writes the repaired one.
+- **A repair script** is given a copy of a file and either writes the repaired one or edits the copy where it lies.
 
 Video File Fixer works out what is wrong with each file and runs the repairs you have bound to those flags.
 
@@ -16,21 +16,26 @@ Bind the check's flag to the repair and you have the whole loop.
 
 ## How the pieces fit
 
-1. **Checks raise flags.** Every check reports problems as flags. That includes built-in checks, rules you wrote and check scripts, so flags look like `mp4-not-faststart`, `user.unscrubbed-subtitles` or `ext.subtitle-ads.adverts`. The chips above the library are these flags, and the status tiles are rules over them. You build those rules under *Settings → Statuses & catalog*.
+1. **Checks raise flags.** Every check reports problems as flags. That includes built-in checks, rules you wrote and check scripts, so flags look like `mp4-not-faststart`, `user.unscrubbed-subtitles` or `ext.subtitle-ads.adverts`. The chips above the library are these flags, and the status tiles are rules over them. You build those rules under *Settings → Statuses*.
 2. **Each flag has one repair.** That is its built-in repair, your script, or nothing (report only).
-   - To choose, open a check, or one of your rules, under *Settings → Checks & repairs*, and set the flag's **Repair**.
+   - To choose, open a check, or one of your rules, under *Settings → Checks*, and set the flag's **Repair**.
    - The shipped defaults are in [src/shared/plex/catalog/default.json](../src/shared/plex/catalog/default.json). Only your changes are stored, so any Reset button puts things back.
-3. **Scripts run after ffmpeg.** A file with a flag bound to a script is first stream-copied by ffmpeg. Each bound script then reads the previous step's output and writes a new file.
+3. **Scripts run after ffmpeg, in the order you set.** A file with a flag bound to a script is first stream-copied by ffmpeg. Each bound script then reads the previous step's output and writes a new file. Drag the scripts under *Settings → Repairs* to change the order they run in.
+   - **A script that edits in place** skips the copy when the scripts are all there is to do: it is handed an instant clone of the file (on a volume that can make one, such as APFS) and changes that. When something else in the plan needs ffmpeg, or the volume cannot clone, it edits ffmpeg's stream copy instead. Either way it never edits the original.
 4. **The output is checked before it replaces anything.** The last output is re-probed and checked like any repair's: video and audio still present, and the running time not cut short. Only then does it replace the original, with a backup if you keep them.
 5. **Then it is checked again.** If the repair's *Re-run the checks* box is on, the finished file is probed and analysed again. Any flag the job meant to fix that is still there is reported as *still flagged*. Nothing is retried automatically.
 
 ## Adding a script
 
-Everything is done under *Settings → Checks & repairs*, in the **Check scripts** and **Repair scripts** groups. You never need to find a folder or write a manifest: the app keeps both for you.
+Everything is done in Settings: check scripts under *Checks → Custom*, repair scripts under *Repairs → Custom*. You never need to find a folder or write a manifest: the app keeps both for you.
 
 1. Press **New check script** or **New repair script**. A form opens.
    - **About it:** the name, a one-line summary, and what it does. The id is made from the name.
-   - **How it runs:** what runs it (Python 3, Bash, Node.js, or another program) and the script itself. Either write it in the box, which starts with a working skeleton, or press **Choose a file…** to copy one in from your computer.
+   - **How it runs:** what runs it (Python 3, Bash, Node.js, or another program) and the script itself. There are three ways to provide the script:
+     - Press **Use a script on disk…** to call a script you keep elsewhere, where it is. The app works out what runs it from its `#!` line, or failing that its suffix: `.py` runs with Python 3, `.sh` and `.command` with Bash, `.zsh` with zsh, `.js` with Node.js. The script runs from its own folder, so files it imports from beside it are found. Approval covers the script file itself, so editing it in your own editor withdraws the approval until you approve it again. Files it imports are not checked.
+     - Write it in the box, which starts with a working skeleton.
+     - Press **Copy a file in…** to keep a copy with the script.
+   - **How it writes the file** (repair scripts): **In place**, **Remux** or **Re-encode**. Settings shows this on the script's row, beside the same label on every built-in repair. Choose **In place** only if the script changes the file where it lies, for example with `mkvpropedit` or `mp4tags`, and writes nothing else.
    - **Settings it takes:** each one becomes a control under the script, which you can change later without touching the script.
    - **Flags it can raise** (check scripts): the only flags it may report.
    - **Written for** (repair scripts): the flags it is meant to fix, offered first when you pick a flag's repair.
@@ -87,8 +92,10 @@ Each script is a folder, `checks/<id>/` or `repairs/<id>/`, in Video File Fixer'
   "whatItDoes": "Plain English, for the expanded row",
   "howItWorks": "Plain English",
   "ifDisabled": "Plain English",
-  "command": ["python3", "{pluginDir}/scrub.py"],  // {pluginDir} is the only substitution
+  "command": ["python3", "{pluginDir}/scrub.py"],  // {pluginDir} is the script's folder; {linked} is the "linked" file
+  // "linked": "/Users/me/scripts/scrub.py",       // optional: a script called where it is, by its full path
   "timeoutSeconds": 600,                 // optional; the script is stopped after this
+  "writes": "remux",                     // repair scripts: "in-place", "remux" (the default) or "reencode"
   "params": {                            // optional; edited under the script in Settings
     "patterns": { "type": "list", "label": "Remove cues matching", "default": ["www\\."] },
     "maxLines": { "type": "number", "label": "Longest cue", "min": 1, "max": 10, "default": 3 },
@@ -123,6 +130,7 @@ One JSON document is written to stdin, and then stdin is closed:
   "script": { "id": "subtitle-scrub", "version": "1.0.0" },
   "input": "/Movies/.videofilefixer-…-Film.mp4",          // read this
   "output": "/Movies/.videofilefixer-…-script1-Film.mp4",  // write the repaired file here
+  "inPlace": false,                                    // true: edit "input" where it lies; "output" is then the same file
   "flags": ["user.unscrubbed-subtitles"],              // the flags on this file bound to you
   "params": { "patterns": ["www\\."] },               // your parameters, resolved
   "file": { "path": "/Movies/Film.mkv", "container": "matroska", "streams": [ ... ], "tags": { ... } },
@@ -133,6 +141,8 @@ One JSON document is written to stdin, and then stdin is closed:
 ```
 
 `file` is the original file as it was scanned. `input` is ffmpeg's stream copy of it, which may have dropped tracks the target container cannot hold. Probe `input` yourself (with `ffprobePath`) if stream indexes matter.
+
+When the manifest says `"writes": "in-place"`, `inPlace` is `true` and `output` is the same path as `input`. Change that file and write nothing else. It is an instant clone of the original, or ffmpeg's stream copy when the plan needed one, so a script that fails leaves the original as it was.
 
 ### stdout
 
@@ -150,7 +160,7 @@ The script has worked when all of these are true:
 
 - it exits with code 0;
 - it writes exactly one `result` line;
-- the `output` file exists.
+- the `output` file exists (for an in-place script, the file it edited).
 
 On any failure the job fails, the original is left untouched, and the last 8 KB of stderr appear in the job log.
 

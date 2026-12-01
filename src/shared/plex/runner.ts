@@ -53,8 +53,10 @@ import {
   scriptTemporaryPathFor,
   temporaryPathFor,
   uniquePath,
-  type Promoted
+  type Promoted,
+  type ScratchChoice
 } from './output.js'
+import { DEFAULT_SCRIPT_WRITES, type ScriptWrites } from './writes.js'
 import { outputProblem } from './verify.js'
 import { analyzeFile } from './analyze.js'
 import { remainingFlags, wantsRecheck } from './recheck.js'
@@ -662,18 +664,72 @@ export class RepairRunner {
     return base
   }
 
-  /** Run one repair script from `input` to `output`, feeding what it says into the job. */
+  /** What a repair step's script says about how it writes; a script it cannot find is taken as a remux. */
+  private scriptWrites(options: EnqueueOptions, step: ScriptStep): ScriptWrites {
+    const info = options.scripts?.find((script) => script.kind === 'repairs' && script.id === step.script)
+    return info?.manifest?.writes ?? DEFAULT_SCRIPT_WRITES
+  }
+
+  /**
+   * An instant clone of the file for repair scripts that edit in place to
+   * work on, or `undefined` when the plan is not that or the volume cannot
+   * make one — and then the file is remuxed for them, as it always was.
+   *
+   * Only when the scripts are the whole plan: anything else in it needs
+   * ffmpeg, and the scripts then edit what ffmpeg wrote. A clone shares the
+   * original's data on disk, so it costs no time and no space until a script
+   * changes it, and the original is never the file a script is handed.
+   */
+  private async cloneForScripts(id: string, options: EnqueueOptions, outputPath: string): Promise<string | undefined> {
+    const { result } = options
+    const steps = result.plan.scriptSteps ?? []
+    if (!result.plan.scriptsOnly || steps.length === 0) return undefined
+    if (!steps.every((step) => this.scriptWrites(options, step) === 'in-place')) return undefined
+    const target = temporaryPathFor(outputPath, this.host)
+    const declined = (reason: string): undefined => {
+      this.log(id, 'info', 'The repair scripts edit in place, but the file is remuxed for them', reason)
+      return undefined
+    }
+    if (this.host.kind === 'remote') return declined(`the file is on ${this.host.label}, and repair scripts run on this computer`)
+    try {
+      await this.host.mkdirp(this.host.paths.dirname(target))
+      if (!(await this.host.cloneFile(result.file.path, target))) {
+        return declined(
+          'This volume cannot make an instant copy of the file, so the scripts are handed a remux of it instead — ' +
+            'the original is never the file a script edits.'
+        )
+      }
+    } catch (error) {
+      await discardTemporary(target, this.host).catch(() => undefined)
+      return declined(`Could not make an instant copy: ${error instanceof Error ? error.message : String(error)}`)
+    }
+    this.claim(id, target)
+    this.log(
+      id,
+      'info',
+      'Made an instant copy for the repair scripts to edit',
+      `${target}\n\nThe copy shares the original's data on disk, so nothing was copied. The scripts edit it in ` +
+        'place; it is checked like any repaired file, and only then replaces the original.'
+    )
+    return target
+  }
+
+  /**
+   * Run one repair script from `input` to `output`, feeding what it says into
+   * the job. A script that edits in place is handed one file, and changes it.
+   */
   private async runScriptStep(
     id: string,
     options: EnqueueOptions,
     step: ScriptStep,
     input: string,
     output: string,
-    signal: AbortSignal
+    signal: AbortSignal,
+    inPlace = false
   ): Promise<void> {
     const info = options.scripts?.find((script) => script.kind === 'repairs' && script.id === step.script)
     if (!info?.manifest) {
-      throw new Error(`The repair script ${step.script} is not installed. Add it under Settings → Checks & repairs.`)
+      throw new Error(`The repair script ${step.script} is not installed. Add it under Settings → Repairs.`)
     }
     if (info.trust !== 'approved') {
       throw new Error(
@@ -684,7 +740,14 @@ export class RepairRunner {
     }
     const manifest = info.manifest
     this.setStage(id, 'scripts')
-    this.log(id, 'info', `Running repair script ${manifest.name}`, `${manifest.command.join(' ')}\nreads   ${input}\nwrites  ${output}`)
+    this.log(
+      id,
+      'info',
+      `Running repair script ${manifest.name}`,
+      inPlace
+        ? `${manifest.command.join(' ')}\nedits   ${input}`
+        : `${manifest.command.join(' ')}\nreads   ${input}\nwrites  ${output}`
+    )
     const started = performance.now()
     try {
       const { message } = await runScript({
@@ -697,6 +760,7 @@ export class RepairRunner {
           version: manifest.version,
           input,
           output,
+          inPlace,
           flags: step.flags,
           params: resolveParams(manifest.params, manifest.defaults, step.params),
           file: options.result.file,
@@ -1351,12 +1415,19 @@ export class RepairRunner {
     )
     if (signal.aborted) return
 
+    // When the plan is nothing but repair scripts that edit in place, they
+    // are handed an instant clone of the file instead of a remux of it: no
+    // byte is copied, and the original is not touched until the clone has
+    // been checked and promoted like any other output. A volume that cannot
+    // clone gets the remux, which is what every script had before.
+    const cloned = await this.cloneForScripts(id, options, outputPath)
+
     // Where this repair writes. Beside the destination unless a scratch
     // folder was set and is worth using, in which case the finished file is
     // copied back afterwards — see `promoteFromScratch`. Decided here because
     // the Dolby Vision conversion below writes a working file too, and it is
-    // the size of the film's video track.
-    const scratch = await chooseScratch(outputPath, settings, this.host)
+    // the size of the film's video track. A clone is already where it goes.
+    const scratch: ScratchChoice = cloned ? {} : await chooseScratch(outputPath, settings, this.host)
     if (scratch.directory) await this.sweepScratch(id, scratch.directory)
 
     // Likewise an input: the converted Dolby Vision stream is a file on disk
@@ -1382,9 +1453,9 @@ export class RepairRunner {
     })
     // Reassigned by the staging step: from then on this is the file beside
     // the destination, and it is what a failure has to clean up.
-    let temporaryPath = scratch.directory
-      ? scratchPathFor(outputPath, scratch.directory, this.host)
-      : temporaryPathFor(outputPath, this.host)
+    let temporaryPath =
+      cloned ??
+      (scratch.directory ? scratchPathFor(outputPath, scratch.directory, this.host) : temporaryPathFor(outputPath, this.host))
     const writtenPath = temporaryPath
     this.claim(id, writtenPath)
     const finalArgs = redirectOutput(args, outputPath, temporaryPath)
@@ -1394,7 +1465,9 @@ export class RepairRunner {
     // read and one write; ffmpeg would remux and then rewrite the file again.
     const qtFaststartPath = this.binaries.qtFaststartPath
     const qtCommand =
-      qtFaststartPath && isIndexMoveOnly(result) ? [qtFaststartPath, result.file.path, temporaryPath] : undefined
+      !cloned && qtFaststartPath && isIndexMoveOnly(result)
+        ? [qtFaststartPath, result.file.path, temporaryPath]
+        : undefined
 
     // Re-read rather than reusing the snapshot above: `tryInPlace` logs why it
     // gave up, and spreading the older copy would drop that entry.
@@ -1406,7 +1479,7 @@ export class RepairRunner {
       // Kept from when the repair actually began, which is before this: a
       // Dolby Vision conversion that ran first is part of what it cost.
       startedAt: beforeFfmpeg.startedAt ?? Date.now(),
-      command: qtCommand ?? ffmpegCommand,
+      command: cloned ? [] : (qtCommand ?? ffmpegCommand),
       message: encoderLabel ? `Encoding with ${encoderLabel}` : undefined
     })
 
@@ -1435,9 +1508,13 @@ export class RepairRunner {
       this.log(id, 'info', 'The scratch folder was not used for this repair', SCRATCH_REFUSAL[scratch.refusal])
     }
 
-    if (!qtCommand) announceFfmpeg()
+    if (!qtCommand && !cloned) announceFfmpeg()
 
-    this.addPhase(id, 'in-place-check', checkMs, { note: 'no in-place edit was possible, so the file is rewritten' })
+    this.addPhase(id, 'in-place-check', checkMs, {
+      note: cloned
+        ? 'the repair scripts edit an instant copy of the file, so nothing is rewritten'
+        : 'no in-place edit was possible, so the file is rewritten'
+    })
     this.mergeMetrics(id, { sourceBytes: result.file.sizeBytes, durationSeconds: result.file.durationSeconds })
 
     // Timestamps rather than wrapped calls: each stage is one await in a
@@ -1465,6 +1542,12 @@ export class RepairRunner {
 
       let probed: MediaFile | undefined
       let outputBytes: number | undefined
+      if (cloned) {
+        // The clone is the file, byte for byte: there is nothing to verify
+        // until a script has changed it.
+        probed = { ...result.file, path: cloned }
+        outputBytes = result.file.sizeBytes
+      }
       if (qtCommand) {
         probed = await this.moveIndexWithQtFaststart(id, result, qtCommand, temporaryPath, signal)
         if (probed) {
@@ -1486,16 +1569,23 @@ export class RepairRunner {
         probed = await this.verifyOutput(id, temporaryPath, signal)
         this.addPhase(id, 'verify', performance.now() - verifyStarted)
       }
-      this.log(id, 'info', 'Re-probed the output', describeStreams(probed))
-      const problem = outputProblem(result.file, probed)
-      if (problem) throw new Error(problem)
+      if (!cloned) {
+        this.log(id, 'info', 'Re-probed the output', describeStreams(probed))
+        const problem = outputProblem(result.file, probed)
+        if (problem) throw new Error(problem)
+      }
 
       // Repair scripts work on what ffmpeg wrote, one after another, each
       // writing a new temporary. What the last one wrote is checked the same
-      // way ffmpeg's output was, and only then promoted.
+      // way ffmpeg's output was, and only then promoted. A script that edits
+      // in place changes the working file itself, and writes nothing new.
       const steps = result.plan.scriptSteps ?? []
       if (steps.length > 0) {
         for (const [at, step] of steps.entries()) {
+          if (this.scriptWrites(options, step) === 'in-place') {
+            await this.runScriptStep(id, options, step, working, working, signal, true)
+            continue
+          }
           // Beside what ffmpeg wrote, so a scratch folder holds these too
           // and the copy back is still the only pass over the link.
           const next = scriptTemporaryPathFor(
@@ -1662,6 +1752,7 @@ export class RepairRunner {
       // source file untouched — so the row it was started from goes on
       // reporting the same faults, correctly. Say where the fixed file went,
       // or "done" next to an unchanged status reads as a repair that failed.
+      if (cloned) notes.push('edited in place by its script — nothing copied')
       if (finalPath !== result.file.path) notes.push(`written to ${this.host.paths.basename(finalPath)}`)
       if (backupPath) notes.push(`original kept in ${this.host.paths.join(BACKUP_LABEL, this.host.paths.basename(backupPath))}`)
       if (retimedSubtitles.length > 0) {

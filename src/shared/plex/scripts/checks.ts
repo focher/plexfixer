@@ -16,6 +16,7 @@ import { catalogFor } from '../catalog/resolve.js'
 import { resolveParams, type ParamValues } from '../modules/params.js'
 import { checkScriptFlag, checkScriptId, type ScriptInfo, type ScriptManifest } from './manifest.js'
 import { buildCheckInput } from './protocol.js'
+import { inOrder } from './order.js'
 import { runScript } from './run.js'
 
 /** A check script that is due to run: approved, switched on, and its settings worked out. */
@@ -34,9 +35,12 @@ export interface ActiveCheck {
  * switched on in the catalog when it is approved, and that entry is also
  * where its settings are kept.
  */
-export function activeChecks(scripts: readonly ScriptInfo[], settings: Pick<AppSettings, 'catalog'>): ActiveCheck[] {
+export function activeChecks(
+  scripts: readonly ScriptInfo[],
+  settings: Pick<AppSettings, 'catalog' | 'scriptOrder'>
+): ActiveCheck[] {
   const catalog = catalogFor(settings)
-  return scripts
+  return inOrder(scripts, settings.scriptOrder.checks, (script) => script.id)
     .filter((script) => script.kind === 'checks' && script.trust === 'approved' && script.manifest)
     .filter((script) => catalog.checks[checkScriptId(script.id)]?.enabled === true)
     .map((script) => {

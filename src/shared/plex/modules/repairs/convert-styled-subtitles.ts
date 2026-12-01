@@ -8,6 +8,7 @@ import type { TrackPlanChange } from '../../../types.js'
 
 export const convertStyledSubtitles: RepairModule = {
   id: 'repair.convert-styled-subtitles',
+  writes: 'remux',
   title: 'Rewrite styled subtitles as plain text',
   summary: 'Turns ASS/SSA into SRT in the file, so clients render it for free',
   whatItDoes:

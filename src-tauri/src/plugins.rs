@@ -7,6 +7,14 @@
 //! that were there: the folder is hashed when it is approved, and hashed again
 //! every time it is about to run. Change one byte and it is no longer approved.
 //!
+//! A script may instead call a file the user keeps elsewhere — one they edit in
+//! their own editor. The manifest names it as `linked`, an absolute path, and
+//! its command says `{linked}` where it would say `{pluginDir}/...`. That file
+//! is part of what is approved: its path and every byte of it go into the hash
+//! with the folder, so editing it withdraws the approval just as editing a file
+//! in the folder does. It runs from its own folder, so what it imports from
+//! beside itself is found — but only the linked file itself is checked.
+//!
 //! What a script is and what it may do is decided in TypeScript, next to its
 //! tests. This side holds only the parts that have to be true for running it
 //! to be safe: what is in the folder, whether that is what was approved, and
@@ -115,12 +123,32 @@ fn files_in(dir: &Path) -> Result<Vec<(String, PathBuf, u64)>, String> {
 }
 
 /// SHA-256 over every file's relative path, length and bytes, in path order.
+#[cfg(test)]
 fn hash_folder(dir: &Path) -> Result<(String, Vec<FileEntry>), String> {
+    hash_script(dir, None)
+}
+
+/// The folder's hash, and the linked file's after it when there is one.
+///
+/// Without a linked file this is exactly the folder hash it always was, so
+/// scripts approved before files could be linked stay approved. With one, its
+/// absolute path and bytes follow under a marker no relative path can be, so
+/// pointing the script at another file is as much a change as editing it.
+fn hash_script(dir: &Path, linked: Option<&Path>) -> Result<(String, Vec<FileEntry>), String> {
     let files = files_in(dir)?;
     let mut hasher = ring::digest::Context::new(&ring::digest::SHA256);
     for (relative, path, _) in &files {
         let bytes = std::fs::read(path).map_err(|e| format!("could not read {relative}: {e}"))?;
         hasher.update(relative.as_bytes());
+        hasher.update(&[0u8]);
+        hasher.update(&(bytes.len() as u64).to_le_bytes());
+        hasher.update(&[0u8]);
+        hasher.update(&bytes);
+    }
+    if let Some(linked) = linked {
+        let bytes = std::fs::read(linked).map_err(|e| format!("could not read {}: {e}", linked.display()))?;
+        hasher.update(b"\0linked\0");
+        hasher.update(linked.to_string_lossy().as_bytes());
         hasher.update(&[0u8]);
         hasher.update(&(bytes.len() as u64).to_le_bytes());
         hasher.update(&[0u8]);
@@ -142,7 +170,36 @@ fn valid_id(id: &str) -> bool {
         && !id.starts_with('-')
 }
 
-/// The command line the manifest gives, with `{pluginDir}` filled in.
+/// The file a script calls from outside its folder, when its manifest names one.
+///
+/// It has to be an absolute path to a plain file of a script's size. Checked
+/// every time it is listed, approved or run, so a file that has gone or grown
+/// into something else stops the script rather than running whatever is there.
+fn linked_of(manifest: &Value) -> Result<Option<PathBuf>, String> {
+    let Some(value) = manifest.get("linked") else { return Ok(None) };
+    let text = value.as_str().ok_or("\"linked\" must be the path of a file")?;
+    let path = PathBuf::from(text);
+    if !path.is_absolute() {
+        return Err(format!("\"linked\" must be a full path, and {text} is not"));
+    }
+    let meta = std::fs::metadata(&path).map_err(|_| format!("the script file {text} is not there any more"))?;
+    if !meta.is_file() {
+        return Err(format!("{text} is not a file"));
+    }
+    if meta.len() > MOST_BYTES {
+        return Err(format!("{text} is larger than {} MB", MOST_BYTES / 1024 / 1024));
+    }
+    Ok(Some(path))
+}
+
+/// The manifest's linked file, read from the folder: `None` when it names none.
+fn linked_in(dir: &Path) -> Result<Option<PathBuf>, String> {
+    let Ok(text) = read_manifest(dir) else { return Ok(None) };
+    let Ok(manifest) = serde_json::from_str::<Value>(&text) else { return Ok(None) };
+    linked_of(&manifest)
+}
+
+/// The command line the manifest gives, with `{pluginDir}` and `{linked}` filled in.
 ///
 /// Only the manifest says what runs. Nothing from the caller reaches the
 /// command line: what a script is told about the file arrives on stdin.
@@ -155,12 +212,17 @@ fn command_of(manifest: &Value, id: &str, dir: &Path) -> Result<Vec<String>, Str
         .and_then(Value::as_array)
         .ok_or("plugin.json needs a \"command\": a list of the program and its arguments")?;
     let dir_text = dir.to_string_lossy();
+    let linked = linked_of(manifest)?;
+    let linked_text = linked.as_ref().map(|path| path.to_string_lossy().into_owned());
     let argv = parts
         .iter()
         .map(|part| {
-            part.as_str()
-                .map(|text| text.replace("{pluginDir}", &dir_text))
-                .ok_or_else(|| "every part of \"command\" must be text".to_string())
+            let text = part.as_str().ok_or_else(|| "every part of \"command\" must be text".to_string())?;
+            match (&linked_text, text.contains("{linked}")) {
+                (None, true) => Err("\"command\" says {linked}, but no \"linked\" file is named".to_string()),
+                (Some(linked), _) => Ok(text.replace("{pluginDir}", &dir_text).replace("{linked}", linked)),
+                (None, false) => Ok(text.replace("{pluginDir}", &dir_text)),
+            }
         })
         .collect::<Result<Vec<_>, _>>()?;
     if argv.first().map(|program| program.trim().is_empty()).unwrap_or(true) {
@@ -232,7 +294,11 @@ fn listing_of(id: String, dir: PathBuf, trusted_hash: Option<String>) -> Listing
         };
     }
     let manifest = read_manifest(&dir);
-    match hash_folder(&dir) {
+    let linked = match linked_in(&dir) {
+        Ok(linked) => linked,
+        Err(problem) => return Listing { problem: Some(problem), manifest: manifest.ok(), ..base },
+    };
+    match hash_script(&dir, linked.as_deref()) {
         Ok((hash, files)) => Listing {
             manifest: manifest.as_ref().ok().cloned(),
             problem: manifest.err(),
@@ -505,6 +571,66 @@ pub async fn plugins_import_file(app: AppHandle) -> Result<Option<SourceFile>, S
         .map_err(|e| e.to_string())?
 }
 
+/// A script file the user picks to be called where it is, rather than copied in.
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct PickedScript {
+    /// The full path, which the manifest will name as `linked`.
+    path: String,
+    name: String,
+    size: u64,
+    /// Its `#!` line, when it starts with one: the surest word on what runs it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    shebang: Option<String>,
+}
+
+fn picked_script(path: &Path) -> Result<PickedScript, String> {
+    let meta = std::fs::metadata(path).map_err(|e| e.to_string())?;
+    if !meta.is_file() {
+        return Err(format!("{} is not a file", path.display()));
+    }
+    if meta.len() > MOST_BYTES {
+        return Err(format!("{} is larger than {} MB", path.display(), MOST_BYTES / 1024 / 1024));
+    }
+    let name = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+    // Only the first line is wanted, and a script's first line is short.
+    let head = {
+        use std::io::Read;
+        let mut bytes = [0u8; 256];
+        let read = std::fs::File::open(path)
+            .and_then(|mut file| file.read(&mut bytes))
+            .map_err(|e| format!("could not read {name}: {e}"))?;
+        String::from_utf8_lossy(&bytes[..read]).into_owned()
+    };
+    let shebang = head
+        .lines()
+        .next()
+        .filter(|line| line.starts_with("#!"))
+        .map(|line| line.trim_end().to_string());
+    Ok(PickedScript { path: path.to_string_lossy().into_owned(), name, size: meta.len(), shebang })
+}
+
+/// Pick a script file on disk for a script to call where it is.
+///
+/// The native picker names the path, and the manifest the form saves then
+/// names it too — but nothing runs until the user approves it, in a dialog
+/// that shows the path and hashes the file. `None` when the user cancels.
+#[tauri::command]
+pub async fn plugins_pick_script(app: AppHandle) -> Result<Option<PickedScript>, String> {
+    let (answer, asked) = tokio::sync::oneshot::channel();
+    app.dialog()
+        .file()
+        .set_title("Choose the script to run")
+        .pick_file(move |picked| {
+            let _ = answer.send(picked);
+        });
+    let Some(picked) = asked.await.unwrap_or(None) else { return Ok(None) };
+    let path = picked.into_path().map_err(|e| e.to_string())?;
+    tokio::task::spawn_blocking(move || picked_script(&path).map(Some))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 /// Delete a script, after asking in a native dialog; true when it is gone.
 #[tauri::command]
 pub async fn plugins_delete(app: AppHandle, kind: String, id: String) -> Result<bool, String> {
@@ -580,12 +706,21 @@ pub async fn plugins_trust(app: AppHandle, kind: String, id: String) -> Result<b
     let manifest: Value = serde_json::from_str(&text).map_err(|e| format!("plugin.json is not JSON: {e}"))?;
     let argv = command_of(&manifest, &id, &dir)?;
     let name = manifest.get("name").and_then(Value::as_str).unwrap_or(&id);
-    let files = listing
-        .files
-        .iter()
-        .map(|file| format!("  {} ({} bytes)", file.path, file.size))
-        .collect::<Vec<_>>()
-        .join("\n");
+    let linked = linked_of(&manifest)?
+        .map(|path| {
+            let size = std::fs::metadata(&path).map(|meta| meta.len()).unwrap_or(0);
+            format!("  {} ({size} bytes), where it is on your disk\n", path.display())
+        })
+        .unwrap_or_default();
+    let files = format!(
+        "{linked}{}",
+        listing
+            .files
+            .iter()
+            .map(|file| format!("  {} ({} bytes)", file.path, file.size))
+            .collect::<Vec<_>>()
+            .join("\n")
+    );
     let role = if kind == "checks" { "check" } else { "repair" };
     let message = format!(
         "This {role} script, \"{name}\", will be able to run on this computer, as you, on the media files it is given.\n\n\
@@ -658,14 +793,14 @@ pub async fn plugin_start(
     let (hash, text) = {
         let dir = dir.clone();
         tokio::task::spawn_blocking(move || -> Result<(String, String), String> {
-            let (hash, _) = hash_folder(&dir)?;
+            let (hash, _) = hash_script(&dir, linked_in(&dir)?.as_deref())?;
             Ok((hash, read_manifest(&dir)?))
         })
         .await
         .map_err(|e| e.to_string())??
     };
     match approved {
-        None => return Err(format!("{id} has not been approved. Approve it under Settings → Checks & repairs.")),
+        None => return Err(format!("{id} has not been approved. Approve it under Settings → Checks or Repairs.")),
         Some(approved) if approved != hash => {
             return Err(format!("{id} has changed since it was approved. Review it and approve it again."))
         }
@@ -674,8 +809,13 @@ pub async fn plugin_start(
 
     let manifest: Value = serde_json::from_str(&text).map_err(|e| format!("plugin.json is not JSON: {e}"))?;
     let argv = command_of(&manifest, &id, &dir)?;
+    // A linked script runs from its own folder, so what it imports from beside
+    // itself is found where its author keeps it.
+    let cwd = linked_of(&manifest)?
+        .and_then(|path| path.parent().map(Path::to_path_buf))
+        .unwrap_or_else(|| dir.clone());
     let mut builder = Command::new(&argv[0]);
-    builder.args(&argv[1..]).current_dir(&dir);
+    builder.args(&argv[1..]).current_dir(&cwd);
     spawn_streaming(&app, process_id, builder, argv.join(" "), Some(input), &processes)
 }
 
@@ -740,6 +880,50 @@ mod tests {
             std::fs::write(dir.join(format!("f{n}")), "").unwrap();
         }
         assert!(hash_folder(&dir).unwrap_err().contains("more than"));
+    }
+
+    #[test]
+    fn a_linked_file_is_part_of_the_hash_and_the_command() {
+        let dir = scratch("linked");
+        let elsewhere = scratch("linked-elsewhere");
+        let script = elsewhere.join("tag.py");
+        std::fs::write(&script, "print('one')").unwrap();
+        let manifest = json!({
+            "id": "tag",
+            "command": ["python3", "{linked}", "--fast"],
+            "linked": script.to_string_lossy()
+        });
+        std::fs::write(dir.join("plugin.json"), manifest.to_string()).unwrap();
+
+        // The folder alone hashes as it always did; the linked file changes that.
+        let folder_only = hash_folder(&dir).unwrap().0;
+        let linked = linked_in(&dir).unwrap().unwrap();
+        let first = hash_script(&dir, Some(&linked)).unwrap().0;
+        assert_ne!(first, folder_only);
+        std::fs::write(&script, "print('two')").unwrap();
+        assert_ne!(hash_script(&dir, Some(&linked)).unwrap().0, first);
+
+        assert_eq!(
+            command_of(&manifest, "tag", &dir).unwrap(),
+            vec!["python3".to_string(), script.to_string_lossy().into_owned(), "--fast".to_string()]
+        );
+    }
+
+    #[test]
+    fn a_linked_file_has_to_be_there_and_named_in_full() {
+        assert!(linked_of(&json!({ "linked": "tag.py" })).unwrap_err().contains("full path"));
+        assert!(linked_of(&json!({ "linked": "/no/such/script.py" })).unwrap_err().contains("not there"));
+        let without = json!({ "id": "tag", "command": ["python3", "{linked}"] });
+        assert!(command_of(&without, "tag", Path::new("/data")).unwrap_err().contains("no \"linked\""));
+    }
+
+    #[test]
+    fn a_picked_script_says_what_runs_it() {
+        let dir = scratch("picked");
+        std::fs::write(dir.join("run.command"), "#!/bin/zsh\necho hi\n").unwrap();
+        std::fs::write(dir.join("plain.py"), "print('hi')\n").unwrap();
+        assert_eq!(picked_script(&dir.join("run.command")).unwrap().shebang.as_deref(), Some("#!/bin/zsh"));
+        assert_eq!(picked_script(&dir.join("plain.py")).unwrap().shebang, None);
     }
 
     #[test]

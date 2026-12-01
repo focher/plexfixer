@@ -5,8 +5,8 @@
  * A script is a repair the user adds: a folder under the app's `repairs/`
  * directory holding a `plugin.json` and whatever the script needs, in any
  * language. The app hands it a file and gets a file back. Which flags it
- * answers is not up to the script — the user binds flags to it under Checks &
- * repairs, the same way a built-in repair's flags can be made report-only.
+ * answers is not up to the script — the user binds flags to it under Checks or
+ * Repairs, the same way a built-in repair's flags can be made report-only.
  *
  * The native side hashes the folder and refuses to start anything the user
  * has not approved as it is now. Everything about reading the manifest lives
@@ -16,6 +16,7 @@
 import type { FindingCode, Severity } from '../../types.js'
 import { FLAG_CATEGORY_ORDER, type FlagCategory, type ParamValue } from '../catalog/types.js'
 import { validateParam, type ParamSchema, type ParamSpec } from '../modules/params.js'
+import { DEFAULT_SCRIPT_WRITES, SCRIPT_WRITES, isScriptWrites, type ScriptWrites } from '../writes.js'
 
 export const SCRIPT_PROTOCOL = 1
 
@@ -60,8 +61,17 @@ export interface ScriptManifest {
   whatItDoes: string
   howItWorks: string
   ifDisabled: string
-  /** The program and its arguments; `{pluginDir}` is the script's folder. */
+  /**
+   * The program and its arguments; `{pluginDir}` is the script's folder, and
+   * `{linked}` the file named by `linked`.
+   */
   command: readonly string[]
+  /**
+   * A script file called where the user keeps it, rather than kept in the
+   * script's folder: a full path. Approving the script approves this file
+   * too, and editing it withdraws the approval.
+   */
+  linked?: string
   /** What the script can be tuned by. */
   params: ParamSchema
   /** What each parameter is set to until the user changes it. */
@@ -70,6 +80,13 @@ export interface ScriptManifest {
   suggestedFlags: readonly string[]
   /** How long one run may take before it is stopped; none when absent. */
   timeoutSeconds?: number
+  /**
+   * For a repair script: whether it edits the file where it lies, or writes a
+   * new one (a remux, or a re-encode). One that edits in place is handed the
+   * file to change, and spares the plan a full copy when nothing else needs
+   * one. Taken as `remux` when the manifest does not say.
+   */
+  writes: ScriptWrites
   /** For a check script: the flags it can raise. Empty for a repair script. */
   raises: readonly ScriptFlag[]
 }
@@ -173,6 +190,9 @@ function readRaises(raw: unknown): { flags: ScriptFlag[]; problems: string[] } {
   }
 }
 
+/** A path that names a file from the root: `/…` on macOS and Linux, `C:\…` or `\\server\…` on Windows. */
+const isFullPath = (path: string): boolean => /^(\/|[A-Za-z]:[\\/]|\\\\)/.test(path)
+
 /** Reads a `plugin.json`, checking it belongs in the folder it was found in. */
 export function parseManifest(
   source: string,
@@ -205,9 +225,18 @@ export function parseManifest(
       ? []
       : ['"command" must be a list of text: the program, then its arguments']),
     ...(raw.params !== undefined && !isRecord(raw.params) ? ['"params" must be an object'] : []),
+    ...(raw.linked !== undefined && !(typeof raw.linked === 'string' && isFullPath(raw.linked))
+      ? ['"linked" must be the full path of the script file']
+      : []),
+    ...(raw.linked === undefined && command.some((part) => typeof part === 'string' && part.includes('{linked}'))
+      ? ['"command" says {linked}, but no "linked" file is named']
+      : []),
     ...params.flatMap((param) => param.problems),
     ...(raw.timeoutSeconds !== undefined && !(typeof raw.timeoutSeconds === 'number' && raw.timeoutSeconds > 0)
       ? ['"timeoutSeconds" must be a positive number']
+      : []),
+    ...(kind === 'repairs' && raw.writes !== undefined && !isScriptWrites(raw.writes)
+      ? [`"writes" must be one of ${SCRIPT_WRITES.map((value) => `"${value}"`).join(', ')}`]
       : []),
     ...raises.problems
   ]
@@ -225,12 +254,14 @@ export function parseManifest(
       howItWorks: text(raw, 'howItWorks'),
       ifDisabled: text(raw, 'ifDisabled', 'The flags bound to it are reported but not fixed.'),
       command: command as string[],
+      ...(typeof raw.linked === 'string' ? { linked: raw.linked } : {}),
       params: Object.fromEntries(good.map((param) => [param.key, param.spec as ParamSpec])),
       defaults: Object.fromEntries(good.map((param) => [param.key, param.value as ParamValue])),
       suggestedFlags: Array.isArray(raw.suggestedFlags)
         ? raw.suggestedFlags.filter((flag): flag is string => typeof flag === 'string')
         : [],
       ...(typeof raw.timeoutSeconds === 'number' ? { timeoutSeconds: raw.timeoutSeconds } : {}),
+      writes: kind === 'repairs' && isScriptWrites(raw.writes) ? raw.writes : DEFAULT_SCRIPT_WRITES,
       raises: raises.flags
     },
     problems: []

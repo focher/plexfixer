@@ -6,6 +6,7 @@ import type { RepairModule } from '../framework.js'
 
 export const moveIndexToFront: RepairModule = {
   id: 'repair.move-index-to-front',
+  writes: 'remux',
   title: 'Move the MP4 index to the front',
   summary: 'Rewrites the file so a client can start playing without fetching all of it',
   whatItDoes:

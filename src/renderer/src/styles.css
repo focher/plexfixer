@@ -35,7 +35,91 @@
   --info-soft: rgb(31 111 235 / 10%);
   --radius: 10px;
   --shadow: 0 1px 2px rgb(21 32 46 / 6%), 0 8px 24px rgb(21 32 46 / 8%);
+  /* What floats above the page: menus and the drag ghost, then dialogs. */
+  --shadow-pop: 0 6px 18px rgb(21 32 46 / 25%);
+  --shadow-dialog: 0 18px 48px rgb(21 32 46 / 18%);
+  /* Surfaces with a little light falling on them, top to bottom. */
+  --chrome-from: #ffffff;
+  --chrome-to: #f4f7fb;
+  --button-from: #ffffff;
+  --button-to: #f3f6fa;
+  --button-hover-from: #f7f9fc;
+  --button-hover-to: #eaf0f8;
+  --raised-from: #f7f9fc;
+  --raised-to: #edf2f8;
+  /* The edge of that light, along the top of a selected control. */
+  --highlight: rgb(255 255 255 / 90%);
+  /* A wash over whatever is underneath: a hover, a well, a taken row. */
+  --tint: rgb(21 32 46 / 5%);
+  --tint-strong: rgb(21 32 46 / 8%);
+  /* The page showing through: the toolbar, the drop zone, the sticky header. */
+  --glass: rgb(255 255 255 / 85%);
+  --glass-soft: rgb(255 255 255 / 70%);
+  --sticky: rgb(244 247 251 / 96%);
+  /* Behind a dialog. */
+  --backdrop: rgb(21 32 46 / 35%);
+  --scrollbar: #c3cfdd;
+  --scrollbar-hover: #aabbcd;
   color-scheme: light;
+}
+
+/*
+ * Dark: the same meanings on a dark ground. The surfaces are the ones the app
+ * had when it was dark-only; the accent stays blue, so blue, green, orange and
+ * red say the same thing in both. Set from the system's appearance unless the
+ * switch in the title bar chose otherwise (see theme.ts).
+ */
+:root[data-theme='dark'] {
+  --bg: #101219;
+  --bg-raised: #1a1d26;
+  --bg-hover: #222632;
+  --bg-sunken: #0c0e13;
+  --border: #272c37;
+  --border-strong: #39414f;
+  --text: #e8ebf1;
+  --text-dim: #99a2b2;
+  --text-faint: #6b7483;
+  --accent: #4493f8;
+  --accent-bright: #58a6ff;
+  --accent-text: #ffffff;
+  --accent-soft: rgb(68 147 248 / 12%);
+  --accent-line: rgb(68 147 248 / 45%);
+  --ok: #46c55a;
+  --warn: #d29922;
+  --fail: #f85149;
+  --info: #58a6ff;
+  --ok-soft: rgb(70 197 90 / 14%);
+  --warn-soft: rgb(210 153 34 / 14%);
+  --fail-soft: rgb(248 81 73 / 14%);
+  --info-soft: rgb(88 166 255 / 14%);
+  --shadow: 0 1px 2px rgb(0 0 0 / 40%), 0 8px 24px rgb(0 0 0 / 28%);
+  --shadow-pop: 0 6px 18px rgb(0 0 0 / 50%);
+  --shadow-dialog: 0 18px 48px rgb(0 0 0 / 55%);
+  --chrome-from: #1c2029;
+  --chrome-to: #151820;
+  --button-from: #232733;
+  --button-to: #1d212b;
+  --button-hover-from: #2a2f3c;
+  --button-hover-to: #232733;
+  --raised-from: #2a2f3c;
+  --raised-to: #232733;
+  --highlight: rgb(255 255 255 / 6%);
+  --tint: rgb(255 255 255 / 5%);
+  --tint-strong: rgb(255 255 255 / 8%);
+  --glass: rgb(26 29 38 / 85%);
+  --glass-soft: rgb(26 29 38 / 60%);
+  --sticky: rgb(16 18 25 / 96%);
+  --backdrop: rgb(0 0 0 / 55%);
+  --scrollbar: #39414f;
+  --scrollbar-hover: #4a5364;
+  color-scheme: dark;
+}
+
+/* Before the script has said which: a dark Mac gets a dark page, not a white flash. */
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme]) {
+    background: #101219;
+  }
 }
 
 * {
@@ -53,8 +137,8 @@ body {
   /* Two very low-contrast pools of light, so a full-screen window does not
      read as one flat slab. */
   background:
-    radial-gradient(1200px 600px at 15% -10%, rgb(31 111 235 / 7%), transparent 60%),
-    radial-gradient(900px 500px at 100% 0%, rgb(31 111 235 / 4%), transparent 55%),
+    radial-gradient(1200px 600px at 15% -10%, color-mix(in srgb, var(--accent) 7%, transparent), transparent 60%),
+    radial-gradient(900px 500px at 100% 0%, color-mix(in srgb, var(--accent) 4%, transparent), transparent 55%),
     var(--bg);
   background-attachment: fixed;
   color: var(--text);
@@ -69,14 +153,14 @@ body {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #c3cfdd;
+  background: var(--scrollbar);
   border: 3px solid transparent;
   border-radius: 999px;
   background-clip: content-box;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #aabbcd;
+  background: var(--scrollbar-hover);
   background-clip: content-box;
 }
 
@@ -92,7 +176,7 @@ input {
 }
 
 button {
-  background: linear-gradient(180deg, #ffffff, #f3f6fa);
+  background: linear-gradient(180deg, var(--button-from), var(--button-to));
   border: 1px solid var(--border-strong);
   border-radius: 8px;
   padding: 6px 12px;
@@ -101,7 +185,7 @@ button {
 }
 
 button:hover:not(:disabled) {
-  background: linear-gradient(180deg, #f7f9fc, #eaf0f8);
+  background: linear-gradient(180deg, var(--button-hover-from), var(--button-hover-to));
   border-color: var(--border-strong);
 }
 
@@ -190,7 +274,7 @@ code {
   justify-content: center;
   gap: 8px;
   border-bottom: 1px solid var(--border);
-  background: linear-gradient(180deg, #ffffff, #f4f7fb);
+  background: linear-gradient(180deg, var(--chrome-from), var(--chrome-to));
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.1em;
@@ -206,7 +290,7 @@ code {
   border-radius: 2px;
   transform: rotate(45deg);
   background: linear-gradient(135deg, var(--accent-bright), var(--accent));
-  box-shadow: 0 0 10px rgb(31 111 235 / 35%);
+  box-shadow: 0 0 10px var(--accent-line);
 }
 
 .toolbar {
@@ -216,7 +300,7 @@ code {
   gap: 10px;
   padding: 12px 16px;
   border-bottom: 1px solid var(--border);
-  background: linear-gradient(180deg, rgb(255 255 255 / 85%), transparent);
+  background: linear-gradient(180deg, var(--glass), transparent);
   flex-wrap: wrap;
 }
 
@@ -244,17 +328,17 @@ code {
 }
 
 .tabs button:hover:not(:disabled) {
-  background: rgb(21 32 46 / 5%);
+  background: var(--tint);
   border-color: transparent;
   color: var(--text);
 }
 
 .tabs button[aria-selected='true'],
 .tabs button[aria-selected='true']:hover:not(:disabled) {
-  background: linear-gradient(180deg, #f7f9fc, #edf2f8);
+  background: linear-gradient(180deg, var(--raised-from), var(--raised-to));
   border-color: var(--border-strong);
   color: var(--text);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 90%);
+  box-shadow: inset 0 1px 0 var(--highlight);
 }
 
 .content {
@@ -640,7 +724,7 @@ button.primary.danger:hover:not(:disabled) {
 .dropzone {
   border: 2px dashed var(--border-strong);
   border-radius: 14px;
-  background: linear-gradient(180deg, rgb(255 255 255 / 70%), transparent);
+  background: linear-gradient(180deg, var(--glass-soft), transparent);
   padding: 56px 24px;
   text-align: center;
   color: var(--text-dim);
@@ -649,7 +733,7 @@ button.primary.danger:hover:not(:disabled) {
 
 .dropzone.active {
   border-color: var(--accent);
-  background: rgba(229, 160, 13, 0.06);
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
 }
 
 .dropzone h2 {
@@ -705,7 +789,7 @@ button.primary.danger:hover:not(:disabled) {
   display: flex;
   align-items: baseline;
   gap: 7px;
-  background: linear-gradient(180deg, var(--bg-raised), #f6f9fc);
+  background: linear-gradient(180deg, var(--bg-raised), var(--raised-to));
   border: 1px solid var(--border);
   border-radius: var(--radius);
   box-shadow: var(--shadow);
@@ -741,7 +825,7 @@ button.primary.danger:hover:not(:disabled) {
 }
 
 button.stat:hover:not(:disabled) {
-  background: linear-gradient(180deg, #ffffff, #f2f6fa);
+  background: linear-gradient(180deg, var(--button-from), var(--raised-to));
   border-color: var(--border-strong);
   transform: translateY(-1px);
 }
@@ -1085,7 +1169,7 @@ button.more:hover {
 }
 
 .row.header {
-  background: rgb(244 247 251 / 96%);
+  background: var(--sticky);
   backdrop-filter: blur(6px);
   font-size: 11px;
   text-transform: uppercase;
@@ -1418,26 +1502,26 @@ button.icon-button:hover:not(:disabled) {
 }
 
 .badge.ok {
-  background: rgb(70 197 90 / 14%);
-  border-color: rgb(70 197 90 / 28%);
+  background: color-mix(in srgb, var(--ok) 14%, transparent);
+  border-color: color-mix(in srgb, var(--ok) 28%, transparent);
   color: var(--ok);
 }
 .badge.warn {
-  background: rgb(210 153 34 / 14%);
-  border-color: rgb(210 153 34 / 30%);
+  background: color-mix(in srgb, var(--warn) 14%, transparent);
+  border-color: color-mix(in srgb, var(--warn) 30%, transparent);
   color: var(--warn);
 }
 .badge.fail {
-  background: rgb(248 81 73 / 14%);
-  border-color: rgb(248 81 73 / 30%);
+  background: color-mix(in srgb, var(--fail) 14%, transparent);
+  border-color: color-mix(in srgb, var(--fail) 30%, transparent);
   color: var(--fail);
 }
 .badge.error {
-  background: rgba(248, 81, 73, 0.16);
+  background: color-mix(in srgb, var(--fail) 16%, transparent);
   color: var(--fail);
 }
 .badge.info {
-  background: rgba(88, 166, 255, 0.16);
+  background: color-mix(in srgb, var(--info) 16%, transparent);
   color: var(--info);
 }
 .badge.neutral {
@@ -1617,17 +1701,17 @@ button.expander:hover:not(:disabled) {
 }
 
 .settings-nav button:hover:not(:disabled) {
-  background: rgb(21 32 46 / 5%);
+  background: var(--tint);
   border-color: transparent;
   color: var(--text);
 }
 
 .settings-nav button[aria-selected='true'],
 .settings-nav button[aria-selected='true']:hover:not(:disabled) {
-  background: linear-gradient(180deg, #f7f9fc, #edf2f8);
+  background: linear-gradient(180deg, var(--raised-from), var(--raised-to));
   border-color: var(--border-strong);
   color: var(--text);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 90%);
+  box-shadow: inset 0 1px 0 var(--highlight);
 }
 
 .settings-nav .nav-label {
@@ -1683,7 +1767,7 @@ button.expander:hover:not(:disabled) {
   margin: 0 0 14px;
 }
 
-/* ---------- checks & repairs ---------- */
+/* ---------- checks and repairs ---------- */
 
 .modules-actions {
   display: flex;
@@ -1819,6 +1903,29 @@ button.expander:hover:not(:disabled) {
   font-size: 12px;
 }
 
+/* How a repair writes the file. Quiet for the cheap ones; a re-encode costs
+   quality, so it is the one that stands out. */
+.module-writes {
+  flex: 0 0 auto;
+  padding: 1px 7px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text-dim);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.module-writes.in-place,
+.module-writes.in-place-or-remux {
+  border-color: color-mix(in srgb, var(--ok) 40%, transparent);
+  color: var(--ok);
+}
+
+.module-writes.reencode {
+  border-color: color-mix(in srgb, var(--warn) 40%, transparent);
+  color: var(--warn);
+}
+
 .module-broken {
   color: var(--fail);
   font-size: 11px;
@@ -1843,6 +1950,57 @@ button.expander:hover:not(:disabled) {
   margin: 0;
   font-size: 12px;
   max-width: 70ch;
+}
+
+/* Under Custom: Rules, Check scripts, Repair scripts. Quieter than the
+   System and Custom headings they sit under. */
+.modules-subheading {
+  margin: 4px 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-dim);
+}
+
+/* Your own rules and scripts run in the order listed, and can be moved. */
+.module-handle {
+  flex: 0 0 auto;
+  margin-left: -4px;
+  padding: 4px 2px;
+  color: var(--text-faint);
+  font-size: 12px;
+  letter-spacing: -2px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.module-handle:active {
+  cursor: grabbing;
+}
+
+.module-move {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 2px;
+}
+
+.module-move button {
+  min-width: 24px;
+  padding: 2px 4px;
+  font-size: 12px;
+}
+
+.module.dragging {
+  opacity: 0.45;
+}
+
+/* Where the dragged row will land: a line on the side it will go. */
+.module.drop-before {
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+
+.module.drop-after {
+  box-shadow: inset 0 -2px 0 var(--accent);
 }
 
 /* ---------- module parameters and flags ---------- */
@@ -1958,15 +2116,27 @@ button.expander:hover:not(:disabled) {
 .status-tile {
   display: flex;
   flex-direction: column;
+  /* A tile is a .stat, which lines its contents up on their baseline. In a
+     column that stops the fields stretching across the tile, and its
+     overflow: hidden then cuts off whatever runs past the edge. */
+  align-items: stretch;
   gap: 8px;
   text-align: left;
   cursor: default;
 }
 
+/* The name across the top, then the table's word and the colour side by side,
+   then the tooltip. Every box fills its cell rather than its default width. */
 .status-tile-fields {
   display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px 8px;
+}
+
+.status-tile-fields input[type='text'],
+.status-tile-fields select {
+  width: 100%;
+  min-width: 0;
 }
 
 .status-tile-fields label {
@@ -2143,7 +2313,7 @@ button.expander:hover:not(:disabled) {
 }
 
 .rule-problems {
-  border-color: rgb(248 81 73 / 45%);
+  border-color: color-mix(in srgb, var(--fail) 45%, transparent);
 }
 
 .rule-problems h4,
@@ -2309,6 +2479,39 @@ button.expander:hover:not(:disabled) {
   background: var(--accent-soft);
 }
 
+/* While something is being dragged: nothing gets selected on the way, and
+   the pointer says what is happening wherever it goes. */
+.blocks.dragging,
+.blocks.dragging * {
+  user-select: none;
+  cursor: grabbing !important;
+}
+
+.block-when.dragging {
+  opacity: 0.45;
+}
+
+/* A line where the dragged block will land. */
+.block-when.drop-before {
+  box-shadow: 0 -2px 0 var(--accent);
+}
+
+/* What is being dragged, following the pointer. It must not be what the
+   pointer is over, or it would hide the zone underneath. */
+.block-ghost {
+  position: fixed;
+  z-index: 40;
+  transform: translate(8px, 8px);
+  padding: 3px 8px;
+  border: 1px solid var(--accent-line);
+  border-radius: 6px;
+  background: var(--bg-raised);
+  box-shadow: var(--shadow-pop);
+  font-size: 12px;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
 .block-empty {
   margin: 4px;
   color: var(--text-faint);
@@ -2337,6 +2540,7 @@ button.expander:hover:not(:disabled) {
 .block-grip {
   color: var(--text-faint);
   cursor: grab;
+  touch-action: none;
   font-size: 13px;
   line-height: 1;
 }
@@ -2431,6 +2635,7 @@ button.expander:hover:not(:disabled) {
 
 .palette-item {
   display: block;
+  touch-action: none;
   width: 100%;
   text-align: left;
   padding: 4px 7px;
@@ -3005,7 +3210,7 @@ button.expander:hover:not(:disabled) {
   background: var(--bg-raised);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+  box-shadow: var(--shadow-pop);
 }
 
 .codec-menu {
@@ -3179,7 +3384,7 @@ button.expander:hover:not(:disabled) {
  */
 .titlebar-about {
   position: absolute;
-  right: 10px;
+  right: 44px;
   top: 50%;
   transform: translateY(-50%);
   -webkit-app-region: no-drag;
@@ -3188,11 +3393,20 @@ button.expander:hover:not(:disabled) {
   text-transform: uppercase;
 }
 
+/* Light or dark, at the far right of the title bar. */
+.titlebar-theme {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  -webkit-app-region: no-drag;
+}
+
 .overlay {
   position: fixed;
   inset: 0;
   z-index: 20;
-  background: rgb(21 32 46 / 35%);
+  background: var(--backdrop);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -3203,7 +3417,7 @@ button.expander:hover:not(:disabled) {
   background: var(--bg-raised);
   border: 1px solid var(--border-strong);
   border-radius: 12px;
-  box-shadow: 0 18px 48px rgb(21 32 46 / 18%);
+  box-shadow: var(--shadow-dialog);
   padding: 20px 22px;
   max-width: 560px;
   width: 100%;
@@ -3394,7 +3608,7 @@ button.expander:hover:not(:disabled) {
 .timing-bar {
   display: block;
   height: 8px;
-  background: rgb(21 32 46 / 5%);
+  background: var(--tint);
   border-radius: 999px;
   overflow: hidden;
 }
@@ -3402,7 +3616,7 @@ button.expander:hover:not(:disabled) {
 .timing-bar > span {
   display: block;
   height: 100%;
-  background: linear-gradient(90deg, var(--info), #58a6ff);
+  background: linear-gradient(90deg, var(--info), var(--accent-bright));
   border-radius: 999px;
 }
 
@@ -3438,7 +3652,7 @@ button.expander:hover:not(:disabled) {
 
 .blocked-reason {
   border-left: 3px solid var(--fail);
-  background: rgb(248 81 73 / 6%);
+  background: color-mix(in srgb, var(--fail) 6%, transparent);
   border-radius: 0 8px 8px 0;
   padding: 10px 14px;
   margin-bottom: 8px;
@@ -3497,6 +3711,7 @@ button.expander:hover:not(:disabled) {
 /* The one control on a row that should read as "take hold of this". */
 .job-row-actions .icon-button.grip {
   cursor: grab;
+  touch-action: none;
 }
 
 .job-row-actions .icon-button.grip:active {
@@ -3625,7 +3840,7 @@ button.browser-row:hover:not(:disabled) {
 }
 
 .browser-row.picked {
-  background: rgba(229, 160, 13, 0.1);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 
 .browser-row.picked .browser-name {
@@ -3662,7 +3877,7 @@ button.browser-row:hover:not(:disabled) {
   gap: 2px;
   padding: 8px 10px;
   margin-top: 4px;
-  background: rgb(21 32 46 / 6%);
+  background: var(--tint-strong);
   border-radius: 6px;
   font-size: 11px;
   overflow-wrap: anywhere;
@@ -3720,7 +3935,7 @@ button.browser-row:hover:not(:disabled) {
 .stage-step.active .dot {
   background: var(--accent);
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgb(31 111 235 / 20%);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent);
   animation: stage-pulse 1.6s ease-in-out infinite;
 }
 
@@ -3730,7 +3945,7 @@ button.browser-row:hover:not(:disabled) {
 
 @keyframes stage-pulse {
   50% {
-    box-shadow: 0 0 0 5px rgb(31 111 235 / 8%);
+    box-shadow: 0 0 0 5px var(--accent-soft);
   }
 }
 
@@ -3768,7 +3983,7 @@ button.browser-row:hover:not(:disabled) {
   padding: 8px 10px;
   border: 1px solid var(--border);
   border-radius: 6px;
-  background: rgba(0, 0, 0, 0.12);
+  background: var(--tint-strong);
 }
 
 .template-preview p {
@@ -3806,7 +4021,7 @@ button.browser-row:hover:not(:disabled) {
 }
 
 .bulk-metadata-row.taken {
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--tint);
 }
 
 .bulk-metadata-body {
@@ -4124,7 +4339,7 @@ select.bulk-metadata-found {
 }
 
 /* ------------------------------------------------------------------ *
- * Checks & repairs as a draft, and scripts as a form
+ * Checks and repairs as a draft, and scripts as a form
  * ------------------------------------------------------------------ */
 
 .module-says {
@@ -4171,6 +4386,25 @@ select.bulk-metadata-found {
   margin: 0 0 14px;
   padding: 0;
   border: 0;
+}
+
+/* A script called where it is on disk: the path, and how it will be run. */
+.script-form-linked {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  font-size: 13px;
+}
+
+.script-form-linked p {
+  margin: 0 0 6px;
+  overflow-wrap: anywhere;
+}
+
+.script-form-linked .modules-actions {
+  margin: 4px 0 0;
 }
 
 .script-form legend {

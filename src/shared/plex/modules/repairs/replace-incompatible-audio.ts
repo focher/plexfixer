@@ -7,6 +7,7 @@ import type { AudioReplacementSpec } from '../../../types.js'
 
 export const replaceIncompatibleAudio = defineRepair({
   id: 'repair.replace-incompatible-audio',
+  writes: 'reencode',
   title: 'Replace incompatible audio',
   summary: 'Re-encodes the unplayable audio tracks as AAC, in place of themselves',
   whatItDoes:

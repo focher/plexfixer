@@ -7,6 +7,7 @@ import type { TrackPlanChange } from '../../../types.js'
 
 export const dropExtraVideo: RepairModule = {
   id: 'repair.drop-extra-video',
+  writes: 'remux',
   title: 'Drop extra video tracks',
   summary: 'Keeps the first video track and leaves the rest out',
   whatItDoes:

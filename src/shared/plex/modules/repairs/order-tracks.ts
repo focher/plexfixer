@@ -9,6 +9,7 @@ import type { AudioStream, FirstTracks, SubtitleStream } from '../../../types.js
 
 export const orderTracks: RepairModule = {
   id: 'repair.order-tracks',
+  writes: 'remux',
   title: 'Put the right track first',
   summary: 'Writes the track that should play as the first one in the file',
   whatItDoes:

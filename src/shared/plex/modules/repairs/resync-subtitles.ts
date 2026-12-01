@@ -9,6 +9,7 @@ import type { TrackPlanChange } from '../../../types.js'
 
 export const resyncSubtitles = defineRepair({
   id: 'repair.resync-subtitles',
+  writes: 'remux',
   title: 'Resync subtitles to the audio',
   summary: 'Measures each text subtitle against the speech and corrects what is out of step',
   whatItDoes:

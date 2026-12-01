@@ -15,6 +15,11 @@
  * Exactly one `result`, and the file at `output`, mean it worked. A line that
  * is not one of these is kept as log text, so a stray `print` does no harm.
  *
+ * A script that edits in place is told so with `inPlace`, and `output` is
+ * then the same file as `input`: it changes that file where it lies and
+ * writes nothing else. The file is always a copy the app made — an instant
+ * clone, or what a remux wrote — never the original.
+ *
  * A check script is told about the file the same way, minus `output`, and
  * its `result` carries what it found:
  *
@@ -30,8 +35,13 @@ export interface ScriptInput {
   script: { id: string; version: string }
   /** The file to read. */
   input: string
-  /** Where to write the repaired file. It does not exist yet. */
+  /**
+   * Where to write the repaired file. It does not exist yet — unless the
+   * script edits in place, when it is `input` itself.
+   */
   output: string
+  /** The script edits `input` where it lies, rather than writing `output`. */
+  inPlace: boolean
   /** The flags on this file that are bound to the script. */
   flags: readonly FindingCode[]
   params: ParamValues
@@ -48,6 +58,7 @@ export function buildScriptInput(args: {
   version: string
   input: string
   output: string
+  inPlace: boolean
   flags: readonly FindingCode[]
   params: ParamValues
   file: MediaFile
@@ -60,6 +71,7 @@ export function buildScriptInput(args: {
     script: { id: args.id, version: args.version },
     input: args.input,
     output: args.output,
+    inPlace: args.inPlace,
     flags: args.flags,
     params: args.params,
     file: {

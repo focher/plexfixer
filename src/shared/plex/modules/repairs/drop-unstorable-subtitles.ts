@@ -7,6 +7,7 @@ import type { TrackPlanChange } from '../../../types.js'
 
 export const dropUnstorableSubtitles: RepairModule = {
   id: 'repair.drop-unstorable-subtitles',
+  writes: 'remux',
   title: 'Drop subtitles MP4 cannot hold',
   summary: 'Leaves out the tracks the target container has nowhere to put',
   whatItDoes:

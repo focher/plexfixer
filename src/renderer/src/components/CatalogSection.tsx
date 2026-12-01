@@ -66,7 +66,7 @@ export default function CatalogSection({
 
   return (
     <section>
-      <h3>Statuses &amp; catalog</h3>
+      <h3>Statuses</h3>
       <p className="section-hint">
         Every check raises <strong>flags</strong>; the chips above the library are those flags, and the status tiles
         are rules over them. Build the tiles and their rules here; only what you change from the shipped setup is

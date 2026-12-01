@@ -27,6 +27,15 @@ describe('settings sections', () => {
     expect(sectionFrom('')).toBe(DEFAULT_SETTINGS_SECTION)
   })
 
+  it('splits Checks & repairs into Checks and Repairs, and sends its old id to Checks', () => {
+    const ids = SETTINGS_SECTIONS.map((section) => section.id)
+    expect(ids).toContain('checks')
+    expect(ids).toContain('repairs')
+    expect(ids).not.toContain('modules')
+    expect(sectionFrom('modules')).toBe('checks')
+    expect(sectionFrom('constructor')).toBe(DEFAULT_SETTINGS_SECTION)
+  })
+
   it('falls back on a section that no longer exists, rather than showing an empty pane', () => {
     // A build that drops or renames a section leaves this behind in storage.
     // Not `subtitles`, which this test used to use and which is now a real

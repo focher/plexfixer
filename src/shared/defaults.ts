@@ -132,6 +132,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   // No rules of your own until you write one.
   userModules: [],
 
+  // Scripts run by id until they are put in an order.
+  scriptOrder: { checks: [], repairs: [] },
+
   // Everything as shipped in default.json.
   catalog: {}
 }

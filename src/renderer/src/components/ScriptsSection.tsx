@@ -7,6 +7,9 @@ import { draftOf, emptyDraft } from '@shared/plex/scripts/draft.js'
 import type { ModuleDescription } from '@shared/plex/modules/framework.js'
 import { FlagEditor, RecheckToggle, ScriptParamEditor } from './ParamEditor.js'
 import ScriptForm, { type ScriptFormStart } from './ScriptForm.js'
+import { inOrder, moved } from '@shared/plex/scripts/order.js'
+import { useReorder, type RowMove } from '../useReorder.js'
+import { scriptWritesInPractice, type RepairWrites } from '@shared/plex/writes.js'
 
 type OnChange = (patch: Partial<AppSettings>) => void
 
@@ -22,12 +25,12 @@ const WORDING: Record<
   { heading: string; hint: React.ReactNode; add: string; example: { id: string; label: string }; empty: string }
 > = {
   checks: {
-    heading: 'Check scripts — your own checks',
+    heading: 'Check scripts',
     hint: (
       <>
         A check script looks at a file and reports flags, which become chips and can be bound to a repair like any
         other. It runs when a file is scanned — once per file, and again only when the file, the script or its
-        settings change — so a slow script slows only the first scan.
+        settings change — so a slow script slows only the first scan. They run top to bottom.
       </>
     ),
     add: 'New check script',
@@ -35,11 +38,12 @@ const WORDING: Record<
     empty: 'No check scripts yet.'
   },
   repairs: {
-    heading: 'Repair scripts — your own repairs',
+    heading: 'Repair scripts',
     hint: (
       <>
         A repair script is handed a copy of the file and writes the repaired one. It runs only for the flags you bind
-        to it — open a check, or a check script, and pick the script as a flag&rsquo;s repair.
+        to it — open a check, or a check script, and pick the script as a flag&rsquo;s repair. They run top to
+        bottom, each on what the one before it wrote.
       </>
     ),
     add: 'New repair script',
@@ -76,7 +80,7 @@ export default function ScriptsSection({
   onReload: () => Promise<void>
   onError: (message: string) => void
   settings: AppSettings
-  /** Changes held with the rest of the section until it is saved. */
+  /** Changes held with the rest of the section until it is saved; the order the scripts run in goes through at once. */
   onChange: OnChange
   /** Changes that go through at once: approving a check script registers its flags. */
   onCommit: (change: (patch: AppSettings['catalog']) => AppSettings['catalog']) => void
@@ -87,6 +91,8 @@ export default function ScriptsSection({
     reports: { label: string; codes: readonly string[] }
     onToggle: (enabled: boolean) => void
     onReset?: () => void
+    move?: RowMove
+    writes?: RepairWrites
     children?: React.ReactNode
   }) => React.JSX.Element
 }): React.JSX.Element {
@@ -94,6 +100,15 @@ export default function ScriptsSection({
   const section = kind === 'checks' ? 'checks' : 'repairs'
   const wording = WORDING[kind]
   const [form, setForm] = useState<ScriptFormStart>()
+
+  // The order they run in is a list of ids in the settings, laid over the
+  // listing from disk; moving one saves the whole order at once.
+  const ordered = inOrder(scripts, settings.scriptOrder[kind], (script) => script.id)
+  const moveScript = useReorder(ordered.length, (from, to) =>
+    onChange({
+      scriptOrder: { ...settings.scriptOrder, [kind]: moved(ordered, from, to).map((script) => script.id) }
+    })
+  )
 
   // What a repair script can say it is written for: every flag there is.
   const knownFlags = Object.entries(catalog.flags).map(([id, flag]) => ({ id, label: `${flag.label} (${id})` }))
@@ -160,10 +175,10 @@ export default function ScriptsSection({
 
   return (
     <>
-      <h4 className="modules-heading">{wording.heading}</h4>
+      <h5 className="modules-subheading">{wording.heading}</h5>
       <p className="section-hint">
         {wording.hint} A script runs only after you approve it, only on this computer, and changing any of its files
-        withdraws the approval.
+        withdraws the approval. Drag one by its handle, or use its arrows, to change where it runs.
       </p>
       <div className="modules-actions">
         <button onClick={openNew} disabled={form !== undefined}>
@@ -189,9 +204,9 @@ export default function ScriptsSection({
           onCancel={() => setForm(undefined)}
         />
       ) : null}
-      {scripts.length > 0 ? (
+      {ordered.length > 0 ? (
         <div className="modules">
-          {scripts.map((script) => {
+          {ordered.map((script, index) => {
             const manifest = script.manifest
             const reports =
               kind === 'checks'
@@ -212,7 +227,13 @@ export default function ScriptsSection({
                   summary: manifest?.summary || (script.problems[0] ?? ''),
                   whatItDoes: manifest?.whatItDoes ?? 'Nothing, until the problems below are fixed.',
                   howItWorks:
-                    manifest?.howItWorks || `Runs ${manifest?.command.join(' ').replace('{pluginDir}/', '') ?? '(no command)'}.`,
+                    manifest?.howItWorks ||
+                    `Runs ${
+                      manifest?.command
+                        .join(' ')
+                        .replace('{pluginDir}/', '')
+                        .replace('{linked}', manifest.linked ?? '{linked}') ?? '(no command)'
+                    }.`,
                   ifDisabled: manifest?.ifDisabled ?? 'It is already not running.'
                 }}
                 enabled={on}
@@ -224,6 +245,8 @@ export default function ScriptsSection({
                     ? () => onChange({ catalog: resetEntry(settings.catalog, section, script.repairId) })
                     : undefined
                 }
+                move={moveScript(index)}
+                writes={kind === 'repairs' && manifest ? scriptWritesInPractice(manifest.writes) : undefined}
               >
                 <div className="modules-actions">
                   <button className="ghost" disabled={form !== undefined} onClick={() => void openEdit(script)}>

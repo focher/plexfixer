@@ -6,6 +6,7 @@ import type { RepairModule } from '../framework.js'
 
 export const convertDolbyVision7: RepairModule = {
   id: 'repair.convert-dolby-vision-7',
+  writes: 'remux',
   title: 'Convert Dolby Vision profile 7',
   summary: 'Rewrites a dual-layer Dolby Vision stream as single-layer profile 8.1',
   whatItDoes:

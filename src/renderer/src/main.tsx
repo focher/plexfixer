@@ -2,6 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App.js'
 import { installTauriBridge, isTauri } from './bridge/tauri.js'
+import { applyStoredTheme } from './theme.js'
 import './styles.css'
 
 // Electron installs this same API from its preload script before the page
@@ -18,6 +19,10 @@ if (isTauri()) {
   const { installPreviewBridge } = await import('./bridge/preview.js')
   installPreviewBridge()
 }
+
+// Light or dark before anything is drawn, so a dark Mac does not get a white
+// flash while the settings load.
+applyStoredTheme()
 
 const container = document.getElementById('root')
 if (!container) throw new Error('Root element missing from index.html')

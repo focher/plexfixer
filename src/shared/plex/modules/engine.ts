@@ -40,6 +40,7 @@ import { userCheckModules } from './script/module.js'
 import { paramsFor } from './module-params.js'
 import { isRuleCode } from '../catalog/resolve.js'
 import { checkScriptId, isScriptRepairId, scriptIdOf } from '../scripts/manifest.js'
+import { inOrder } from '../scripts/order.js'
 import {
   initialState,
   isModuleEnabled,
@@ -194,7 +195,7 @@ export function analyzeWithModules(
    * Codes whose repair the user has switched off, or taken away from the
    * flag: reported, but not fixed.
    */
-  const scriptSteps = scriptStepsFor(rawFindings, catalog)
+  const scriptSteps = scriptStepsFor(rawFindings, catalog, settings.scriptOrder.repairs)
   const scripted = new Set(scriptSteps.flatMap((step) => step.flags))
   const unrepaired = new Set<FindingCode>(
     rawFindings
@@ -255,14 +256,21 @@ export function analyzeWithModules(
 
   /* --- the plan as a whole -------------------------------------------- */
 
-  // A script works on the file ffmpeg writes, so a plan with one is at least a
-  // stream copy: the copy is what the script is handed.
+  // A script works on a file the app wrote, so a plan with one is at least a
+  // stream copy: the copy is what the script is handed. A script that edits in
+  // place can make do with an instant copy instead, but only when the scripts
+  // are all there is to do — which is decided here, and what the script does
+  // is the runner's to read from its manifest.
   for (const step of scriptSteps) {
     actions.push({
       label: `Run repair script ${step.script}`,
-      detail: `Answers ${step.flags.join(', ')}. Runs on the remuxed file, which is then checked like any other output.`
+      detail:
+        `Answers ${step.flags.join(', ')}. Runs on the remuxed file — or, for a script that edits in place when ` +
+        'nothing else needs a remux, on an instant copy of the file. Checked like any other output before it ' +
+        'replaces anything.'
     })
   }
+  const beforeScripts = strategy
   if (scriptSteps.length > 0) strategy = strongerStrategy(strategy, 'remux')
 
   // Four separate fixes that are one pass over the file, said as one line.
@@ -331,6 +339,7 @@ export function analyzeWithModules(
   // that raised it thought it had.
   plan.unresolved = unresolvedFindings(findings, settled, unrepaired).filter((finding) => !scripted.has(finding.code))
   if (scriptSteps.length > 0) plan.scriptSteps = scriptSteps
+  if (scriptSteps.length > 0 && beforeScripts === 'none' && trackChanges.length === 0) plan.scriptsOnly = true
 
   return {
     file,
@@ -344,14 +353,15 @@ export function analyzeWithModules(
 
 /**
  * The scripts this file's flags call for: one step per enabled script, in the
- * order its first flag was raised, carrying every flag bound to it.
+ * order the user put them in (then the order its first flag was raised),
+ * carrying every flag bound to it.
  */
-function scriptStepsFor(findings: readonly Finding[], catalog: Catalog): ScriptStep[] {
+function scriptStepsFor(findings: readonly Finding[], catalog: Catalog, order: readonly string[]): ScriptStep[] {
   const bound = findings
     .map((finding) => ({ code: finding.code, repair: flagDef(catalog, finding.code).repair }))
     .filter((entry): entry is { code: FindingCode; repair: string } => isScriptRepairId(entry.repair))
     .filter((entry) => catalog.repairs[entry.repair]?.enabled !== false)
-  const repairs = [...new Set(bound.map((entry) => entry.repair))]
+  const repairs = inOrder([...new Set(bound.map((entry) => entry.repair))], order, scriptIdOf)
   return repairs.map((repair) => ({
     script: scriptIdOf(repair),
     params: { ...(catalog.repairs[repair]?.params ?? {}) },

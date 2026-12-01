@@ -137,7 +137,7 @@ export function ParamField({
   )
 }
 
-/** Every parameter of a module, for its row under Checks & repairs. */
+/** Every parameter of a module, for its row under Checks or Repairs. */
 export function ParamEditor({
   module,
   settings,

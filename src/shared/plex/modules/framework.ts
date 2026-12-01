@@ -45,6 +45,7 @@ import type {
 import type { PrimaryLanguage } from '../tracks.js'
 import type { MetadataEdit } from '../metadata.js'
 import type { ParamSchema, ParamValues } from './params.js'
+import type { RepairWrites } from '../writes.js'
 
 /* ------------------------------------------------------------------ *
  * What every module says about itself
@@ -357,6 +358,12 @@ export interface RepairResult {
 }
 
 export interface RepairModule extends ModuleDescription {
+  /**
+   * How it writes the file, for Settings to say: in place, a remux, or a
+   * re-encode. A description of the cost, not an instruction — what actually
+   * happens to a file is decided from the whole plan, when it runs.
+   */
+  writes: RepairWrites
   /** The finding codes this repair answers. */
   answers: readonly FindingCode[]
   /**

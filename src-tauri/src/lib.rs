@@ -295,6 +295,7 @@ pub fn run() {
             plugins::plugins_read,
             plugins::plugins_save,
             plugins::plugins_import_file,
+            plugins::plugins_pick_script,
             plugins::plugins_delete,
             plugins::plugins_add_example,
             plugins::plugins_trust,

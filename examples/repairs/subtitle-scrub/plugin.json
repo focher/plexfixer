@@ -12,6 +12,7 @@
     "{pluginDir}/scrub.py"
   ],
   "timeoutSeconds": 600,
+  "writes": "remux",
   "params": {
     "patterns": {
       "type": "list",

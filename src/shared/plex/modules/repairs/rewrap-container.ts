@@ -6,6 +6,7 @@ import type { RepairModule } from '../framework.js'
 
 export const rewrapContainer: RepairModule = {
   id: 'repair.rewrap-container',
+  writes: 'remux',
   title: 'Rewrap the container',
   summary: 'Copies the streams into MP4, or into MKV, without re-encoding',
   whatItDoes:

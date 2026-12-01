@@ -461,6 +461,12 @@ export interface RepairPlan {
    * Absent on a plan that runs none.
    */
   scriptSteps?: ScriptStep[]
+  /**
+   * True when the scripts are all the plan does: nothing else needs ffmpeg.
+   * A script that edits in place can then work on an instant copy of the
+   * file instead of on a remux of it. Absent otherwise.
+   */
+  scriptsOnly?: boolean
   /** Findings this plan does not address. */
   unresolved: Finding[]
   /** True when a safe (lossless) plan cannot fix every blocker. */
@@ -828,6 +834,16 @@ export interface AppSettings {
    * list and is shown as broken rather than being dropped.
    */
   userModules: { id: string; script: string }[]
+
+  /**
+   * The order the user's scripts run in, by script id.
+   *
+   * Scripts are folders on disk, so their order cannot live with them. A
+   * script that is not listed runs after the listed ones, by id, and an id
+   * that names no script any more is ignored. For repair scripts this is the
+   * order they are applied in, each on the previous one's output.
+   */
+  scriptOrder: { checks: string[]; repairs: string[] }
 
   /**
    * What the user changed about the catalog: which flags are kept, what they

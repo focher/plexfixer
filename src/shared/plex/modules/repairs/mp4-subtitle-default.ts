@@ -8,6 +8,7 @@ import type { Finding, TrackPlanChange } from '../../../types.js'
 
 export const mp4SubtitleDefault: RepairModule = {
   id: 'repair.mp4-subtitle-default',
+  writes: 'in-place-or-remux',
   title: 'Subtitle defaults in MP4',
   summary: 'Withdraws a subtitle fix that MP4 would not actually carry out',
   whatItDoes:

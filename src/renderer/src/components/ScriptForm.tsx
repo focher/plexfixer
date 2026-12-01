@@ -6,14 +6,17 @@ import type { ScriptFlag, ScriptKind } from '@shared/plex/scripts/manifest.js'
 import {
   PROGRAMS,
   defaultFor,
+  interpreterFor,
   manifestOf,
   slugOf,
   starterSource,
+  titleOf,
   type DraftParam,
   type ScriptDraft
 } from '@shared/plex/scripts/draft.js'
 import type { ScriptSourceFile } from '../bridge/tauri.js'
 import { ParamControl } from './ParamEditor.js'
+import { SCRIPT_WRITES, WRITES_LABEL, type ScriptWrites } from '@shared/plex/writes.js'
 
 const replaceAt = <T,>(list: readonly T[], at: number, value: T): T[] => list.map((item, i) => (i === at ? value : item))
 const removeAt = <T,>(list: readonly T[], at: number): T[] => list.filter((_, i) => i !== at)
@@ -66,7 +69,7 @@ export default function ScriptForm({
   const [draft, setDraft] = useState<ScriptDraft>(start.draft)
   const [files, setFiles] = useState<Files>(() =>
     start.previousId === undefined && start.draft.entry
-      ? { [start.draft.entry]: { content: starterSource(start.draft.kind, start.draft.program), size: 0 } }
+      ? { [start.draft.entry]: { content: starterSource(start.draft.kind, start.draft.program, start.draft.writes), size: 0 } }
       : filesOf(start.files)
   )
   const [editingId, setEditingId] = useState(false)
@@ -100,17 +103,27 @@ export default function ScriptForm({
   }
 
   /** A new script with nothing written yet gets the starter for the program, under its usual extension. */
+  const onStarter = isNew && (entryFile?.content ?? '') === starterSource(kind, draft.program, draft.writes)
+
   const setProgram = (program: string): void => {
-    const untouched = isNew && (entryFile?.content ?? '') === starterSource(kind, draft.program)
+    const untouched = onStarter
     const extension = PROGRAMS.find((choice) => choice.value === program)?.extension
     const nextEntry = untouched && extension && entry ? entry.replace(/\.[^.]*$/, '') + extension : entry
     if (untouched && nextEntry) {
       setFiles((previous) => ({
         ...Object.fromEntries(Object.entries(previous).filter(([file]) => file !== entry)),
-        [nextEntry]: { content: starterSource(kind, program), size: 0 }
+        [nextEntry]: { content: starterSource(kind, program, draft.writes), size: 0 }
       }))
     }
     set({ program, entry: nextEntry })
+  }
+
+  /** How it writes the file; a script still on its starter gets the starter that fits. */
+  const setWrites = (writes: ScriptWrites): void => {
+    if (onStarter && entry) {
+      setFiles((previous) => ({ ...previous, [entry]: { content: starterSource(kind, draft.program, writes), size: 0 } }))
+    }
+    set({ writes })
   }
 
   const importFile = async (): Promise<void> => {
@@ -118,7 +131,7 @@ export default function ScriptForm({
       const picked = await window.videofilefixer.scripts.importFile()
       if (!picked) return
       // A script still on its starter takes the picked file as the script itself, and the starter goes.
-      const replacesStarter = isNew && (entryFile?.content ?? '') === starterSource(kind, draft.program)
+      const replacesStarter = onStarter
       setFiles((previous) => ({
         ...Object.fromEntries(Object.entries(previous).filter(([name]) => !(replacesStarter && name === entry))),
         [picked.name]: { content: picked.content, size: picked.size }
@@ -154,6 +167,43 @@ export default function ScriptForm({
     } finally {
       setBusy(false)
     }
+  }
+
+  /** How the program was worked out for a linked file, to say so beside it. */
+  const [detected, setDetected] = useState<'shebang' | 'suffix' | 'unknown'>()
+
+  /**
+   * Call a script file where it is. What runs it comes from its `#!` line or
+   * its suffix; a starter that was never touched goes, since the linked file
+   * is the script now.
+   */
+  const pickScript = async (): Promise<void> => {
+    try {
+      const picked = await window.videofilefixer.scripts.pickScript()
+      if (!picked) return
+      const interpreter = interpreterFor(picked.name, picked.shebang)
+      setDetected(interpreter?.from ?? 'unknown')
+      if (onStarter && entry) {
+        setFiles((previous) => Object.fromEntries(Object.entries(previous).filter(([file]) => file !== entry)))
+      }
+      set({
+        linked: picked.path,
+        entry: '',
+        ...(interpreter ? { program: interpreter.program } : {}),
+        ...(draft.name.trim() ? {} : { name: titleOf(picked.name), ...(draft.idFromName ? { id: slugOf(titleOf(picked.name)) } : {}) })
+      })
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : String(failure))
+    }
+  }
+
+  /** Back to keeping the script in the app, starting from the starter. */
+  const unlink = (): void => {
+    const extension = PROGRAMS.find((choice) => choice.value === draft.program)?.extension ?? '.py'
+    const name = `${kind === 'checks' ? 'check' : 'repair'}${extension}`
+    setFiles((previous) => ({ ...previous, [name]: previous[name] ?? { content: starterSource(kind, draft.program, draft.writes), size: 0 } }))
+    setDetected(undefined)
+    set({ linked: undefined, entry: name })
   }
 
   const remove = async (): Promise<void> => {
@@ -227,6 +277,42 @@ export default function ScriptForm({
 
       <fieldset>
         <legend>How it runs</legend>
+        {draft.linked ? (
+          <div className="script-form-linked">
+            <p>
+              Runs <span className="mono">{draft.linked}</span> where it is, from its own folder. Edit it in your own
+              editor; any change to it withdraws the approval until you approve it again. Only this file is checked,
+              not what it imports from beside it.
+            </p>
+            {detected ? (
+              <p className="muted">
+                {detected === 'shebang'
+                  ? `Run with ${draft.program}, from the file's #! line.`
+                  : detected === 'suffix'
+                    ? `Run with ${draft.program}, from the file's suffix.`
+                    : 'Neither its #! line nor its suffix says what runs it: choose below.'}
+              </p>
+            ) : null}
+            <div className="modules-actions">
+              <button type="button" className="ghost" onClick={() => void pickScript()}>
+                Choose another…
+              </button>
+              <button type="button" className="ghost" onClick={unlink}>
+                Write it here instead
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="modules-actions">
+            <button type="button" onClick={() => void pickScript()}>
+              Use a script on disk…
+            </button>
+            <span className="muted">
+              Calls a script you keep elsewhere, where it is — a .py, .sh or .command file, or anything with a #! line.
+              Or write one below.
+            </span>
+          </div>
+        )}
         <div className="script-form-grid">
           <label>
             Run with
@@ -254,10 +340,12 @@ export default function ScriptForm({
               />
             </label>
           ) : null}
-          <label>
-            Script file
-            <input type="text" className="mono" value={draft.entry} onChange={(event) => setEntry(event.target.value)} />
-          </label>
+          {draft.linked ? null : (
+            <label>
+              Script file
+              <input type="text" className="mono" value={draft.entry} onChange={(event) => setEntry(event.target.value)} />
+            </label>
+          )}
           <label>
             Extra arguments
             <input
@@ -267,6 +355,18 @@ export default function ScriptForm({
               onChange={(event) => set({ args: event.target.value.split(/\s+/).filter((arg) => arg.length > 0) })}
             />
           </label>
+          {kind === 'repairs' ? (
+            <label>
+              How it writes the file
+              <select value={draft.writes} onChange={(event) => setWrites(event.target.value as ScriptWrites)}>
+                {SCRIPT_WRITES.map((writes) => (
+                  <option key={writes} value={writes}>
+                    {WRITES_LABEL[writes].label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
           <label>
             Time limit (seconds)
             <input
@@ -280,6 +380,17 @@ export default function ScriptForm({
             />
           </label>
         </div>
+        {kind === 'repairs' ? (
+          <p className="section-hint">
+            {draft.writes === 'in-place'
+              ? 'Edits the file where it lies: the script is handed an instant copy of the file (never the original) ' +
+                'and changes it, and nothing else is written. When another repair on the same file needs a remux ' +
+                'anyway, it edits what the remux wrote instead. The file must still read back with the same streams ' +
+                'and running time before it replaces anything.'
+              : `${WRITES_LABEL[draft.writes].hint} The script reads the file at "input" and writes the repaired ` +
+                'one to "output".'}
+          </p>
+        ) : null}
         {entry ? (
           entryFile === undefined || entryFile.content !== undefined ? (
             <label className="script-form-source">
@@ -300,9 +411,13 @@ export default function ScriptForm({
         ) : null}
         <div className="modules-actions">
           <button type="button" className="ghost" onClick={() => void importFile()}>
-            Choose a file…
+            Copy a file in…
           </button>
-          <span className="muted">Copies a file from your computer into the script.</span>
+          <span className="muted">
+            {draft.linked
+              ? 'Keeps a file of its own with the script, such as data it reads.'
+              : 'Copies a file from your computer into the script, to keep with it.'}
+          </span>
         </div>
         {others.length > 0 ? (
           <ul className="script-form-files">

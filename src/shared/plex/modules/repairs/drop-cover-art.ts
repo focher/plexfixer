@@ -7,6 +7,7 @@ import { coverArtStreams } from '../../tracks.js'
 
 export const dropCoverArt: RepairModule = {
   id: 'repair.drop-cover-art',
+  writes: 'remux',
   title: 'Embedded cover art',
   summary: 'Says when a poster inside the file cannot travel into an MKV',
   whatItDoes:

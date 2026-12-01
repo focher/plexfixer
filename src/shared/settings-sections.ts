@@ -17,7 +17,8 @@ export type SettingsSectionId =
   | 'languages'
   | 'modes'
   | 'compatibility'
-  | 'modules'
+  | 'checks'
+  | 'repairs'
   | 'metadata'
   | 'services'
   | 'subtitles'
@@ -39,11 +40,12 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   { id: 'languages', label: 'Languages', hint: 'Which audio and subtitle tracks are default' },
   { id: 'modes', label: 'Repair modes', hint: 'What a repair may do, per folder and file' },
   { id: 'compatibility', label: 'Compatibility', hint: 'What counts as good enough to direct play' },
-  { id: 'modules', label: 'Checks & repairs', hint: 'Every rule, what it does, and whether it runs' },
+  { id: 'checks', label: 'Checks', hint: 'What the app looks for, and your own checks' },
+  { id: 'repairs', label: 'Repairs', hint: 'What the app does about it, and your own repairs' },
   { id: 'metadata', label: 'Metadata', hint: 'Where titles and episodes are looked up' },
   { id: 'services', label: 'Services', hint: 'Radarr, Sonarr and Bazarr, if you run them' },
   { id: 'subtitles', label: 'Subtitles', hint: 'Finding them, timing them, writing them from the audio' },
-  { id: 'catalog', label: 'Statuses & catalog', hint: 'The status tiles, and the whole catalog as JSON' },
+  { id: 'catalog', label: 'Statuses', hint: 'The status tiles, and the rules that put a file under one' },
   { id: 'output', label: 'Output', hint: 'Where repaired files go, and backups' },
   { id: 'transcoding', label: 'Transcoding', hint: 'Encoder and quality, when a re-encode is needed' },
   { id: 'remote', label: 'Remote host', hint: 'Run the work where the files are' },
@@ -52,8 +54,15 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
 
 export const DEFAULT_SETTINGS_SECTION: SettingsSectionId = SETTINGS_SECTIONS[0].id
 
+/** Sections that have been renamed or split, by their old id. */
+const RENAMED: ReadonlyMap<string, SettingsSectionId> = new Map([
+  // "Checks & repairs" became two sections; its rules and check scripts went to Checks.
+  ['modules', 'checks']
+])
+
 /** The remembered section, or the first one when it names nothing that exists. */
 export function sectionFrom(stored: string | null | undefined): SettingsSectionId {
-  const match = SETTINGS_SECTIONS.find((section) => section.id === stored)
+  const id = (stored && RENAMED.get(stored)) ?? stored
+  const match = SETTINGS_SECTIONS.find((section) => section.id === id)
   return match ? match.id : DEFAULT_SETTINGS_SECTION
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import type { AboutInfo, AnalysisResult, AppSettings, EnvironmentInfo, Job, JobLogEntry } from '@shared/types.js'
 import { buildDiagnosticsReport, buildJobReport } from '@shared/report.js'
 import { PHASE_LABEL, diagnoseMetrics, formatMs, phase, rankedPhases, summarizeMetrics } from '@shared/metrics.js'
@@ -9,6 +9,7 @@ import { mediaTitle } from '@shared/plex/title.js'
 import { readPref, writePref } from '../prefs.js'
 import { thisPlatform } from '../platform.js'
 import MenuButton from './MenuButton.js'
+import { useReorder } from '../useReorder.js'
 
 const TONE: Record<Job['state'], string> = {
   queued: 'neutral',
@@ -205,20 +206,6 @@ export default function JobsPanel({
     const timer = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(timer)
   }, [running])
-  /*
-    A drag starts from the handle, not from anywhere on the row.
-
-    A ref rather than state, and checked when the drag starts rather than
-    deciding `draggable` from it: the browser reads `draggable` as the gesture
-    begins, and a React state change made on pointer-down is not guaranteed to
-    have been rendered by then — the drag would simply not start, on the first
-    attempt and on a fast machine only. So a waiting row is always draggable
-    and the drag is refused unless the pointer went down on the handle.
-  */
-  const grabbedHandle = useRef(false)
-  const [dragging, setDragging] = useState<string>()
-  /** The place in the queue the dragged repair would land in, while over it. */
-  const [dropAt, setDropAt] = useState<number>()
   const [copied, setCopied] = useState<string>()
   const [saved, setSaved] = useState<string>()
   /** Why a save did not happen, when it did not. */
@@ -311,6 +298,16 @@ export default function JobsPanel({
     so the row at the top of the waiting ones is the next one out.
   */
   const queuedIndex = new Map(queued.map((job, index) => [job.id, index]))
+  /*
+    A drag starts from the handle and follows the pointer, rather than using
+    HTML drag and drop: the window takes native file drops, and with that on
+    the webview never hands the page a drop. Only waiting rows are places to
+    land, since only they have an order to change.
+  */
+  const moveOf = useReorder(queued.length, (from, to) => {
+    const job = queued[from]
+    if (job) onMove(job.id, to)
+  })
   const completed = countCompleted(jobs)
 
   /*
@@ -495,47 +492,14 @@ export default function JobsPanel({
           const summary = summarizeMetrics(job.metrics)
           const place = queuedIndex.get(job.id)
           const waiting = place != null
+          const move = waiting ? moveOf(place) : undefined
           return (
             <div key={job.id}>
               <div
-                className={`job${dragging === job.id ? ' dragging' : ''}${
-                  waiting && dragging && dragging !== job.id && dropAt === place ? ' drop-target' : ''
+                className={`job${move?.state === 'dragging' ? ' dragging' : ''}${
+                  move?.state === 'drop-before' || move?.state === 'drop-after' ? ' drop-target' : ''
                 }`}
-                draggable={waiting}
-                onPointerDown={(event) => {
-                  grabbedHandle.current = Boolean((event.target as HTMLElement).closest?.('.grip'))
-                }}
-                onDragStart={(event) => {
-                  if (!waiting || !grabbedHandle.current) {
-                    event.preventDefault()
-                    return
-                  }
-                  setDragging(job.id)
-                  event.dataTransfer.effectAllowed = 'move'
-                  // Firefox starts no drag at all without something set here.
-                  event.dataTransfer.setData('text/plain', job.id)
-                }}
-                onDragOver={(event) => {
-                  // Only the waiting part of the list has an order to change,
-                  // so a running or finished row is not somewhere to drop.
-                  if (!waiting || !dragging || dragging === job.id) return
-                  event.preventDefault()
-                  event.dataTransfer.dropEffect = 'move'
-                  setDropAt(place)
-                }}
-                onDrop={(event) => {
-                  if (!waiting || !dragging || dragging === job.id) return
-                  event.preventDefault()
-                  onMove(dragging, place)
-                  setDragging(undefined)
-                  setDropAt(undefined)
-                  grabbedHandle.current = false
-                }}
-                onDragEnd={() => {
-                  setDragging(undefined)
-                  setDropAt(undefined)
-                  grabbedHandle.current = false
-                }}
+                {...move?.row}
               >
                 {/*
                   "queued" on every waiting row says nothing about which of
@@ -618,6 +582,7 @@ export default function JobsPanel({
                         event.preventDefault()
                         onMove(job.id, to)
                       }}
+                      {...move?.handle}
                       aria-label={`Drag to reorder — ${place + 1} of ${queued.length} waiting. Arrow keys move it.`}
                       data-label="Drag to reorder"
                     >

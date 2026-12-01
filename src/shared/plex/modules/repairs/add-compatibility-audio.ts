@@ -9,6 +9,7 @@ import type { TrackPlanChange } from '../../../types.js'
 
 export const addCompatibilityAudio = defineRepair({
   id: 'repair.add-compatibility-audio',
+  writes: 'reencode',
   title: 'Add a compatible audio track',
   summary: 'Adds an AAC track beside the originals, which are kept untouched',
   whatItDoes:

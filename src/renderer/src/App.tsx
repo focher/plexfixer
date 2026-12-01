@@ -32,6 +32,8 @@ import type { FileStatus } from '@shared/plex/facets.js'
 import { countFlags, countStatuses, filterByFlags, isPassed, matchesStatus } from '@shared/plex/facets.js'
 import { catalogFor } from '@shared/plex/catalog/resolve.js'
 import AboutDialog from './components/AboutDialog.js'
+import { MoonIcon, SunIcon } from './components/icons.js'
+import { useTheme } from './theme.js'
 import WhatsNewDialog from './components/WhatsNewDialog.js'
 import RemoteBrowser from './components/RemoteBrowser.js'
 import JobsPanel from './components/JobsPanel.js'
@@ -115,6 +117,7 @@ function refreshRoots(entries: Iterable<LibraryEntry>): string[] {
 }
 
 export default function App(): React.JSX.Element {
+  const { theme, choice: themeChoice, toggle: toggleTheme } = useTheme()
   const [tab, setTab] = useState<Tab>('library')
   const [settings, setSettings] = useState<AppSettings>()
   // Per-file and per-folder mode overrides, kept in the main process.
@@ -981,6 +984,16 @@ export default function App(): React.JSX.Element {
           aria-label="About Video File Fixer"
         >
           About
+        </button>
+        <button
+          className="ghost icon-button titlebar-theme"
+          onClick={toggleTheme}
+          title={`${theme === 'dark' ? 'Dark' : 'Light'} mode${
+            themeChoice === 'system' ? ' — following your system' : ''
+          }. Switch to ${theme === 'dark' ? 'light' : 'dark'}`}
+          aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
+        >
+          {theme === 'dark' ? <SunIcon /> : <MoonIcon />}
         </button>
       </div>
 

@@ -474,6 +474,16 @@ export interface ScriptSourceFile {
   content?: string
 }
 
+/** A script file picked to be called where it is. */
+export interface PickedScript {
+  /** The full path, which the manifest names as `linked`. */
+  path: string
+  name: string
+  size: number
+  /** Its `#!` line, when it starts with one. */
+  shebang?: string
+}
+
 export interface ScriptSource {
   manifest?: string
   files: ScriptSourceFile[]
@@ -1150,6 +1160,9 @@ function buildApi() {
       /** A text file the user picks in a native dialog; undefined when they cancel. */
       importFile: async (): Promise<ScriptSourceFile | undefined> =>
         (await invoke<ScriptSourceFile | null>('plugins_import_file')) ?? undefined,
+      /** A script file on disk to call where it is, picked in a native dialog; undefined when they cancel. */
+      pickScript: async (): Promise<PickedScript | undefined> =>
+        (await invoke<PickedScript | null>('plugins_pick_script')) ?? undefined,
       /** Asks in a native dialog, then deletes; resolves true when it is gone. */
       remove: (kind: ScriptKind, id: string): Promise<boolean> => invoke<boolean>('plugins_delete', { kind, id }),
       /** Adds an example that ships with the app; resolves to its id. */

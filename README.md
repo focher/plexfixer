@@ -20,9 +20,10 @@ commentary track — carries the default flag.
 ## What it checks
 
 Every check in the list below is a module of its own, and so is every repair.
-**Settings → Checks & repairs** lists all forty, each with a switch and a plain
-English account of what it looks for, how it decides, and what you give up by
-turning it off. Nothing is hidden behind a general "strictness" dial: if a rule
+**Settings → Checks** and **Settings → Repairs** list all forty, each with a
+switch and a plain English account of what it looks for, how it decides, and
+what you give up by turning it off. Every repair also says how it writes the
+file: in place, a remux, or a re-encode. Nothing is hidden behind a general "strictness" dial: if a rule
 is reporting something you do not care about, you can read exactly what it does
 and switch that one rule off.
 
@@ -120,7 +121,7 @@ there would be nowhere to keep a change to one.
 
 ### Writing your own rule
 
-**Settings → Checks & repairs → New rule** opens an editor with two views of
+**Settings → Checks → New rule** opens an editor with two views of
 the same rule, switchable at any time.
 
 **Blocks** is the one that opens first. Everything a rule can ask about is

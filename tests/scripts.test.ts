@@ -119,6 +119,43 @@ describe('a flag bound to a script', () => {
     expect(result.plan.actions.map((a) => a.label).join('\n')).not.toContain('move the index')
   })
 
+  it('runs the scripts in the order they were put in, whichever flag was raised first', () => {
+    const slowSubtitled = mp4(
+      [
+        video({ language: 'eng' }),
+        mainAudio({ index: 1, language: 'eng' }),
+        subtitle({ index: 2, codec: 'mov_text', language: 'eng' })
+      ],
+      { faststart: false }
+    )
+    const base = withScrub()
+    const bound = { ...base, catalog: setField(base.catalog, 'flags', 'mp4-not-faststart', 'repair', 'script.my-index') }
+    const stepsIn = (repairs: string[]): (string | undefined)[] =>
+      (analyzeFile(slowSubtitled, { ...bound, scriptOrder: { checks: [], repairs } }).plan.scriptSteps ?? []).map(
+        (step) => step.script
+      )
+    expect(stepsIn(['my-index', 'subtitle-scrub'])).toEqual(['my-index', 'subtitle-scrub'])
+    expect(stepsIn(['subtitle-scrub', 'my-index'])).toEqual(['subtitle-scrub', 'my-index'])
+    // One that is not in the order runs after the ones that are.
+    expect(stepsIn(['subtitle-scrub'])).toEqual(['subtitle-scrub', 'my-index'])
+    expect(stepsIn(['my-index'])).toEqual(['my-index', 'subtitle-scrub'])
+  })
+
+  it('says when the scripts are all the plan does, so one that edits in place can skip the copy', () => {
+    expect(analyzeFile(subtitled, withScrub()).plan.scriptsOnly).toBe(true)
+    // Anything else in the plan needs ffmpeg, and the scripts then work on what it wrote.
+    const slow = mp4(
+      [
+        video({ language: 'eng' }),
+        mainAudio({ index: 1, language: 'eng' }),
+        subtitle({ index: 2, codec: 'mov_text', language: 'eng' })
+      ],
+      { faststart: false }
+    )
+    expect(analyzeFile(slow, withScrub()).plan.scriptsOnly).toBeUndefined()
+    expect(analyzeFile(slow, withScrub()).plan.scriptSteps?.length).toBe(1)
+  })
+
   it('runs nothing for a script switched off, and leaves its flag unresolved', () => {
     const base = withScrub()
     const settings = { ...base, catalog: setField(base.catalog, 'repairs', 'script.subtitle-scrub', 'enabled', false) }
@@ -246,6 +283,89 @@ describe.runIf(Boolean(FFMPEG && FFPROBE && PYTHON))('the subtitle scrub, throug
 })
 
 /* ------------------------------------------------------------------ *
+ * A repair script that edits in place
+ * ------------------------------------------------------------------ */
+
+/**
+ * Tags the file it is handed where it lies, and refuses to touch anything it
+ * should not be handed: a file that is not marked in place, a separate output,
+ * or the original itself.
+ */
+const TAGGER_SOURCE = [
+  'import json, os, subprocess, sys',
+  'job = json.load(sys.stdin)',
+  'assert job["inPlace"] is True, "not told it edits in place"',
+  'assert job["input"] == job["output"], "handed a separate output"',
+  'assert job["input"] != job["file"]["path"], "handed the original"',
+  'tmp = job["input"] + ".tagging.mp4"',
+  'subprocess.run([job["ffmpegPath"], "-v", "error", "-i", job["input"], "-map", "0", "-c", "copy",',
+  '  "-metadata", "videofilefixer_scrubbed=1", "-movflags", "+use_metadata_tags", "-y", tmp], check=True)',
+  'os.replace(tmp, job["input"])',
+  'print(json.dumps({"type": "result", "message": "Tagged in place"}))',
+  ''
+].join('\n')
+
+describe.runIf(Boolean(FFMPEG && FFPROBE && PYTHON))('a repair script that edits in place, through the runner', () => {
+  it('edits an instant copy of the file rather than a remux of it, and the copy replaces the original', { timeout: 60_000 }, async () => {
+    const folder = join(dir, 'tagger')
+    await rm(folder, { recursive: true, force: true })
+    await import('node:fs/promises').then(({ mkdir }) => mkdir(folder, { recursive: true }))
+    await writeFile(join(folder, 'tag.py'), TAGGER_SOURCE)
+    const manifest = JSON.stringify({
+      protocol: 1,
+      id: 'tagger',
+      name: 'Tagger',
+      command: ['python3', '{pluginDir}/tag.py'],
+      writes: 'in-place'
+    })
+    const tagger = scriptInfo({ id: 'tagger', dir: folder, manifest, hash: 't', trustedHash: 't', files: [] })
+    expect(tagger.manifest?.writes).toBe('in-place')
+
+    const host = {
+      ...localHost(),
+      startScript: (_kind: 'checks' | 'repairs', id: string, input: string) => {
+        if (id !== 'tagger') throw new Error(`no script ${id}`)
+        const child = spawn(PYTHON!, [join(folder, 'tag.py')], { cwd: folder })
+        child.stdin.end(input)
+        return nodeProcess(child)
+      }
+    }
+    const path = await movieWithAdverts()
+    const base = withScrub()
+    const settings = { ...base, catalog: setField(base.catalog, 'flags', RULE_ID, 'repair', 'script.tagger') }
+    const result = analyzeFile(await probeFile(path, { ffprobePath: FFPROBE!, host }), settings)
+    expect(result.plan.scriptsOnly).toBe(true)
+
+    let finished: Job | undefined
+    const runner = new RepairRunner({ ffmpegPath: FFMPEG!, ffprobePath: FFPROBE! }, 1, (job) => {
+      if (job.state === 'done' || job.state === 'failed' || job.state === 'skipped') finished = job
+    }, host)
+    runner.enqueue({ result, settings, mode: 'safe-remux', scripts: [tagger] })
+    for (let waited = 0; !finished && waited < 45_000; waited += 50) {
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    }
+    const log = finished?.log.map((entry) => `${entry.text}\n${entry.detail ?? ''}`).join('\n') ?? ''
+    expect(finished?.state, log).toBe('done')
+    expect(log).toContain('Tagged in place')
+
+    // Where the volume can clone (APFS), nothing is remuxed at all; elsewhere
+    // the script edits the remux instead, and says why.
+    const cloned = log.includes('Made an instant copy for the repair scripts to edit')
+    if (process.platform === 'darwin') expect(cloned, log).toBe(true)
+    if (cloned) {
+      expect(log).not.toContain('Running ffmpeg')
+      expect(finished?.message).toContain('nothing copied')
+    } else {
+      expect(log).toContain('the file is remuxed for them')
+    }
+
+    const after = await probeFile(finished!.outputPath, { ffprobePath: FFPROBE!, host })
+    expect(Object.keys(after.tags).map((tag) => tag.toLowerCase())).toContain('videofilefixer_scrubbed')
+    expect(analyzeFile(after, settings).findings.map((f) => f.code)).not.toContain(RULE_ID)
+  })
+})
+
+/* ------------------------------------------------------------------ *
  * Check scripts
  * ------------------------------------------------------------------ */
 
@@ -287,6 +407,18 @@ describe('a check script', () => {
     expect(activeChecks([adsScript], DEFAULT_SETTINGS)).toEqual([])
     expect(activeChecks([{ ...adsScript, trust: 'unapproved' }], adsApproved())).toEqual([])
     expect(activeChecks([adsScript], adsApproved()).map((check) => check.id)).toEqual(['subtitle-ads'])
+  })
+
+  it('runs in the order it was put in, and by id until then', () => {
+    const other: ScriptInfo = { ...adsScript, id: 'another-check', repairId: 'ext.another-check' }
+    const both = (scriptOrder: AppSettings['scriptOrder']): string[] =>
+      activeChecks(
+        [other, adsScript],
+        adsApproved({ scriptOrder, catalog: setField({}, 'checks', 'ext.another-check', 'enabled', true) })
+      ).map((check) => check.id)
+    expect(both({ checks: [], repairs: [] })).toEqual(['another-check', 'subtitle-ads'])
+    expect(both({ checks: ['subtitle-ads', 'another-check'], repairs: [] })).toEqual(['subtitle-ads', 'another-check'])
+    expect(both({ checks: ['gone', 'subtitle-ads'], repairs: [] })).toEqual(['subtitle-ads', 'another-check'])
   })
 
   it('is due again when its files or settings change', () => {
