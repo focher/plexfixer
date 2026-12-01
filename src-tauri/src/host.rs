@@ -694,6 +694,286 @@ mod tests {
  * Writing
  * ------------------------------------------------------------------ */
 
+/// Flush a file as far as the filesystem it sits on will go.
+///
+/// `File::sync_all` on macOS is not `fsync`. It is `fcntl(F_FULLFSYNC)`, which
+/// asks the drive to empty its own write cache as well — the strongest barrier
+/// the platform offers, and the reason a local disk can promise that a file
+/// survives the power going out. A network share has no platter to speak for.
+/// SMB answers ENOTSUP, Rust reports that as a failed flush, and the caller
+/// throws away a copy whose every byte had already arrived. That is how a
+/// finished six-gigabyte copy back into an SMB library died with "Operation
+/// not supported (os error 45)".
+///
+/// So ask for the strongest barrier, fall back to the ordinary one, and if the
+/// filesystem has neither, take the write as it stands. Settling costs nothing
+/// that was ever on offer: every byte has been handed over, and what is given
+/// up is a promise about hardware that this filesystem was not in a position
+/// to make. What is not given up is the part the callers rely on — the bytes
+/// have left this process, so a read back sees the file and not the page cache.
+async fn flush_to_disk(file: tokio::fs::File, path: &str) -> Result<(), String> {
+    let file = file.into_std().await;
+    tokio::task::spawn_blocking(move || sync_as_far_as_it_goes(&file))
+        .await
+        .map_err(|e| format!("could not flush {path}: {e}"))?
+        .map_err(|e| format!("could not flush {path}: {e}"))
+}
+
+/// True when the error means "this filesystem does not do that", rather than
+/// "that did not work" — the one case where carrying on is honest.
+fn cannot_flush_at_all(error: &std::io::Error) -> bool {
+    if error.kind() == std::io::ErrorKind::Unsupported {
+        return true;
+    }
+    let code = error.raw_os_error();
+    #[cfg(unix)]
+    {
+        // Listed separately rather than as one pattern: several of these are
+        // the same number on some platforms and different numbers on others.
+        code == Some(libc::ENOTSUP)
+            || code == Some(libc::EOPNOTSUPP)
+            || code == Some(libc::EINVAL)
+            || code == Some(libc::ENOSYS)
+            || code == Some(libc::ENOTTY)
+    }
+    #[cfg(windows)]
+    {
+        // ERROR_INVALID_FUNCTION is what a redirector returns for a flush it
+        // has no answer for; ERROR_NOT_SUPPORTED is the plainer refusal.
+        code == Some(1) || code == Some(50)
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        let _ = code;
+        false
+    }
+}
+
+#[cfg(unix)]
+fn sync_as_far_as_it_goes(file: &std::fs::File) -> std::io::Result<()> {
+    use std::os::fd::AsRawFd;
+    let fd = file.as_raw_fd();
+
+    // Apple is the only platform where the strongest barrier is something
+    // other than `fsync`. Everywhere else the first step has nothing to add,
+    // so it stands aside and the ordinary one is taken.
+    #[cfg(target_vendor = "apple")]
+    let strongest = || outcome(unsafe { libc::fcntl(fd, libc::F_FULLFSYNC) });
+    #[cfg(not(target_vendor = "apple"))]
+    let strongest = || Err(std::io::Error::from(std::io::ErrorKind::Unsupported));
+
+    settle_for_what_there_is(strongest, || outcome(unsafe { libc::fsync(fd) }))
+}
+
+/// Take the strongest barrier the filesystem offers, then the ordinary one,
+/// then the file as it stands — stepping down only when the answer is "there
+/// is no such thing here", never when a flush was tried and failed.
+fn settle_for_what_there_is(
+    strongest: impl FnMut() -> std::io::Result<()>,
+    ordinary: impl FnMut() -> std::io::Result<()>,
+) -> std::io::Result<()> {
+    match retrying(strongest) {
+        Ok(()) => return Ok(()),
+        Err(error) if !cannot_flush_at_all(&error) => return Err(error),
+        Err(_) => {}
+    }
+
+    match retrying(ordinary) {
+        Ok(()) => Ok(()),
+        Err(error) if cannot_flush_at_all(&error) => Ok(()),
+        Err(error) => Err(error),
+    }
+}
+
+#[cfg(not(unix))]
+fn sync_as_far_as_it_goes(file: &std::fs::File) -> std::io::Result<()> {
+    match file.sync_all() {
+        Err(error) if cannot_flush_at_all(&error) => Ok(()),
+        other => other,
+    }
+}
+
+/// What a libc call that answers -1 on failure just said.
+#[cfg(unix)]
+fn outcome(answer: libc::c_int) -> std::io::Result<()> {
+    if answer == -1 {
+        Err(std::io::Error::last_os_error())
+    } else {
+        Ok(())
+    }
+}
+
+/// A signal can cut either call short, which is not a failure to flush.
+fn retrying(mut call: impl FnMut() -> std::io::Result<()>) -> std::io::Result<()> {
+    loop {
+        match call() {
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+            other => return other,
+        }
+    }
+}
+
+#[cfg(test)]
+mod flushing {
+    use super::*;
+
+    fn scratch(name: &str) -> PathBuf {
+        let path = std::env::temp_dir().join(format!(
+            "videofilefixer-flush-{}-{name}-{}",
+            std::process::id(),
+            now_ms()
+        ));
+        std::fs::create_dir_all(&path).unwrap();
+        path
+    }
+
+    /// The ordinary case, on whatever disk the tests are running from: the
+    /// strong barrier is there and is taken.
+    #[test]
+    fn a_normal_disk_flushes() {
+        let file = scratch("normal").join("film.m4v");
+        std::fs::write(&file, b"bytes").unwrap();
+        let handle = std::fs::OpenOptions::new().write(true).open(&file).unwrap();
+        sync_as_far_as_it_goes(&handle).expect("a local file can be flushed");
+    }
+
+    /// The bug this guards: a share that answers "no such thing" must not turn
+    /// a finished copy into a failed repair.
+    #[test]
+    fn a_filesystem_without_a_barrier_is_not_a_failure() {
+        for code in [libc::ENOTSUP, libc::EOPNOTSUPP, libc::EINVAL, libc::ENOSYS] {
+            let error = std::io::Error::from_raw_os_error(code);
+            assert!(
+                cannot_flush_at_all(&error),
+                "errno {code} means the filesystem has no flush, not that the flush failed"
+            );
+        }
+        assert!(cannot_flush_at_all(&std::io::Error::from(
+            std::io::ErrorKind::Unsupported
+        )));
+    }
+
+    /// And the other half of it: a share that is full, or gone, or refusing,
+    /// must still fail loudly rather than be mistaken for one that cannot.
+    #[test]
+    fn a_real_failure_is_still_a_failure() {
+        for code in [libc::EIO, libc::ENOSPC, libc::EACCES, libc::EBADF, libc::ENXIO] {
+            let error = std::io::Error::from_raw_os_error(code);
+            assert!(
+                !cannot_flush_at_all(&error),
+                "errno {code} is a flush that failed and must be reported"
+            );
+        }
+    }
+
+    /// `retrying` exists for EINTR alone; everything else comes straight back.
+    #[test]
+    fn a_signal_is_waited_out_but_an_error_is_not() {
+        let mut attempts = 0;
+        let answer = retrying(|| {
+            attempts += 1;
+            if attempts < 3 {
+                Err(std::io::Error::from_raw_os_error(libc::EINTR))
+            } else {
+                Ok(())
+            }
+        });
+        assert!(answer.is_ok());
+        assert_eq!(attempts, 3, "it waits the signal out rather than giving up");
+
+        let mut tries = 0;
+        let answer = retrying(|| {
+            tries += 1;
+            Err(std::io::Error::from_raw_os_error(libc::EIO))
+        });
+        assert_eq!(answer.unwrap_err().raw_os_error(), Some(libc::EIO));
+        assert_eq!(tries, 1, "a real error is not retried");
+    }
+
+    /// The share that started this: the strongest barrier is refused, the
+    /// ordinary one works, and the copy stands.
+    #[test]
+    fn a_refused_barrier_steps_down_to_the_ordinary_one() {
+        let mut ordinary_tried = 0;
+        let answer = settle_for_what_there_is(
+            || Err(std::io::Error::from_raw_os_error(libc::ENOTSUP)),
+            || {
+                ordinary_tried += 1;
+                Ok(())
+            },
+        );
+        assert!(answer.is_ok(), "the copy must survive a share with no F_FULLFSYNC");
+        assert_eq!(ordinary_tried, 1);
+    }
+
+    /// A filesystem with neither is still not a reason to throw bytes away.
+    #[test]
+    fn neither_barrier_is_still_not_a_failure() {
+        let answer = settle_for_what_there_is(
+            || Err(std::io::Error::from_raw_os_error(libc::ENOTSUP)),
+            || Err(std::io::Error::from_raw_os_error(libc::ENOTSUP)),
+        );
+        assert!(answer.is_ok());
+    }
+
+    /// The step down is only ever taken for "no such thing". A share that is
+    /// full, or gone, fails here and the repair is discarded, as it must be.
+    #[test]
+    fn a_flush_that_failed_is_reported_either_way() {
+        let mut ordinary_tried = 0;
+        let answer = settle_for_what_there_is(
+            || Err(std::io::Error::from_raw_os_error(libc::EIO)),
+            || {
+                ordinary_tried += 1;
+                Ok(())
+            },
+        );
+        assert_eq!(answer.unwrap_err().raw_os_error(), Some(libc::EIO));
+        assert_eq!(ordinary_tried, 0, "a failure is not retried as a fallback");
+
+        let answer = settle_for_what_there_is(
+            || Err(std::io::Error::from_raw_os_error(libc::ENOTSUP)),
+            || Err(std::io::Error::from_raw_os_error(libc::ENOSPC)),
+        );
+        assert_eq!(answer.unwrap_err().raw_os_error(), Some(libc::ENOSPC));
+    }
+
+    /// When the strong barrier works, nothing else is asked for.
+    #[test]
+    fn a_disk_that_can_do_it_is_not_asked_twice() {
+        let mut ordinary_tried = 0;
+        let answer = settle_for_what_there_is(
+            || Ok(()),
+            || {
+                ordinary_tried += 1;
+                Ok(())
+            },
+        );
+        assert!(answer.is_ok());
+        assert_eq!(ordinary_tried, 0);
+    }
+
+    /// The copy back itself, end to end: every byte arrives and the flush that
+    /// follows does not throw it away.
+    #[tokio::test]
+    async fn a_copy_back_keeps_its_bytes() {
+        let folder = scratch("copy");
+        let from = folder.join("scratch-copy.m4v");
+        let to = folder.join("Alien Earth S1E2.m4v");
+        let payload: Vec<u8> = (0..200_000u32).map(|n| (n % 251) as u8).collect();
+        std::fs::write(&from, &payload).unwrap();
+
+        host_copy_file(
+            from.to_string_lossy().into_owned(),
+            to.to_string_lossy().into_owned(),
+        )
+        .await
+        .expect("the copy back must finish");
+
+        assert_eq!(std::fs::read(&to).unwrap(), payload);
+    }
+}
+
 /// Overwrite the bytes at `offset`, durably, leaving the rest alone.
 ///
 /// This is how an MP4 header is corrected without rewriting a forty-gigabyte
@@ -714,9 +994,7 @@ pub async fn host_write_range(path: String, offset: u64, bytes: Vec<u8>) -> Resu
     file.write_all(&bytes)
         .await
         .map_err(|e| format!("could not write {path}: {e}"))?;
-    file.sync_all()
-        .await
-        .map_err(|e| format!("could not flush {path}: {e}"))?;
+    flush_to_disk(file, &path).await?;
     Ok(())
 }
 
@@ -767,14 +1045,14 @@ pub async fn host_copy_file(from: String, to: String) -> Result<(), String> {
         .await
         .map_err(|e| format!("could not copy {from} to {to}: {e}"))?;
 
+    // Two different failures, so two different sentences: this one is a write
+    // that did not land, and the one below is a write that landed and could
+    // not be made durable. A report that says "flush" for both cannot be read.
     destination
         .flush()
         .await
-        .map_err(|e| format!("could not flush {to}: {e}"))?;
-    destination
-        .sync_all()
-        .await
-        .map_err(|e| format!("could not flush {to}: {e}"))?;
+        .map_err(|e| format!("could not finish writing {to}: {e}"))?;
+    flush_to_disk(destination, &to).await?;
     Ok(())
 }
 

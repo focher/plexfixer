@@ -34,6 +34,28 @@ export interface ReleaseNote {
 /** Newest first. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '0.5.1',
+    headline: 'A repair copied back onto a network share is no longer thrown away at the last step.',
+    changes: [
+      {
+        title: 'A finished copy onto a share is kept',
+        body:
+          'After copying a repair back out of the temp folder, the file was flushed to disk in the one way '
+          + 'macOS offers for a local drive \u2014 asking the drive itself to commit. A network share has no '
+          + 'drive to ask and answers that it cannot, which was read as a failed copy, so a repair that had '
+          + 'already arrived in full was discarded and the original put back. The flush now settles for what '
+          + 'the share can do.'
+      },
+      {
+        title: 'A flush that genuinely fails still stops the repair',
+        body:
+          'Only \u201cthis filesystem has no such thing\u201d is accepted. A share that is full, disconnected or '
+          + 'refusing still fails the repair and leaves the original where it was, which is the whole point '
+          + 'of checking.'
+      }
+    ]
+  },
+  {
     version: '0.5.0',
     headline: 'Repairs can be copied back from the temp folder several at a time, and the queue measures whether that is actually faster.',
     changes: [
