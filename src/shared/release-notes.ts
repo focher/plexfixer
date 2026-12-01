@@ -34,6 +34,44 @@ export interface ReleaseNote {
 /** Newest first. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '0.5.2',
+    headline: 'A file repaired in an earlier run stops being offered for the repair it has already had, tracks can be removed by hand, and the lists\u2019 columns can be dragged.',
+    changes: [
+      {
+        title: 'The list learns what the queue just read',
+        body:
+          'Every file is probed again on its way into the queue, and that reading \u2014 not the one the row was '
+          + 'built from \u2014 is what the repair is decided by. It used to be thrown away, so a file already put '
+          + 'right went on being listed as needing the same repair: queued again, skipped again, for ever. The '
+          + 'row is now corrected from what the queue read.'
+      },
+      {
+        title: 'A skipped repair explains itself with the file it actually read',
+        body:
+          'The report for a job was written from the library row, which is as old as the last scan. A skipped '
+          + 'file could print \u201cnothing to change\u201d directly underneath a blocker and a two-step plan that no '
+          + 'longer applied to it. A job now carries the analysis it was decided from, and that is what its '
+          + 'report describes.'
+      },
+      {
+        title: 'Tracks can be removed by hand',
+        body:
+          'Each track on a file\u2019s metadata screen has a delete button. A removed track is struck out until '
+          + 'the file is written, and one click puts it back. The last video track and the last audio track '
+          + 'stay, and the screen says why. Taking a track out means writing the file again without it, so the '
+          + 'cost shown is the copy it really is, not a header edit.'
+      },
+      {
+        title: 'The columns can be dragged',
+        body:
+          'Drag the edge of any heading in the library or the queue to resize that column; double-click it to '
+          + 'put it back, or press Escape part-way through a drag. Columns you have not touched keep the width '
+          + 'they had, including the narrower one a small window uses. The queue, which had no headings at all, '
+          + 'now has them.'
+      }
+    ]
+  },
+  {
     version: '0.5.1',
     headline: 'A repair copied back onto a network share is no longer thrown away at the last step.',
     changes: [

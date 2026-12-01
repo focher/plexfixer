@@ -1,6 +1,6 @@
 {
   "name": "video-file-fixer",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "description": "Analyze and fix MKV/M4V media files for reliable Plex direct play",
   "author": "Timothy Weaver",
   "license": "MIT",
