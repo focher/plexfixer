@@ -17,7 +17,6 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 use serde_json::Value;
-use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 use tokio::process::Command;
@@ -118,17 +117,16 @@ fn files_in(dir: &Path) -> Result<Vec<(String, PathBuf, u64)>, String> {
 /// SHA-256 over every file's relative path, length and bytes, in path order.
 fn hash_folder(dir: &Path) -> Result<(String, Vec<FileEntry>), String> {
     let files = files_in(dir)?;
-    let mut hasher = Sha256::new();
+    let mut hasher = ring::digest::Context::new(&ring::digest::SHA256);
     for (relative, path, _) in &files {
         let bytes = std::fs::read(path).map_err(|e| format!("could not read {relative}: {e}"))?;
         hasher.update(relative.as_bytes());
-        hasher.update([0u8]);
-        hasher.update((bytes.len() as u64).to_le_bytes());
-        hasher.update([0u8]);
+        hasher.update(&[0u8]);
+        hasher.update(&(bytes.len() as u64).to_le_bytes());
+        hasher.update(&[0u8]);
         hasher.update(&bytes);
     }
-    let digest = hasher.finalize();
-    let hex = digest.iter().map(|byte| format!("{byte:02x}")).collect::<String>();
+    let hex = crate::models::hex(hasher.finish().as_ref());
     let entries = files
         .into_iter()
         .map(|(path, _, size)| FileEntry { path, size })
