@@ -34,6 +34,38 @@ export interface ReleaseNote {
 /** Newest first. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '0.5.0',
+    headline: 'Repairs can be copied back from the temp folder several at a time, and the queue measures whether that is actually faster.',
+    changes: [
+      {
+        title: 'Several files can be copied back at once',
+        body:
+          'A repair written to a temp folder is copied back to the library when it finishes, and until now '
+          + 'those copies waited for each other, one file at a time. Output now has a checkbox for copying '
+          + 'several back at once and a number for how many \u2014 at most the number of files being worked on, '
+          + 'since a copy belongs to a repair. It is off to begin with, because more streams is not always '
+          + 'faster.'
+      },
+      {
+        title: 'The queue measures the link and says what to set',
+        body:
+          'Whether a second copy adds speed or merely halves the first one depends on the share, the disk '
+          + 'and the network, and the only way to know is to measure. While copies are running the queue '
+          + 'credits every byte to the number of copies in flight at the time, so it can compare one stream '
+          + 'against two on the link itself. When one is clearly faster it offers the better setting above '
+          + 'the job list, with both rates, and applies it to the running queue when you accept.'
+      },
+      {
+        title: 'It stays quiet unless it is sure',
+        body:
+          'No suggestion appears until a setting has had twelve seconds and 192 MB to prove itself, and none '
+          + 'appears for a difference under twelve per cent. If copies are queueing and only one setting has '
+          + 'ever run, the queue offers to try one more and says plainly that it is an experiment it will '
+          + 'then measure.'
+      }
+    ]
+  },
+  {
     version: '0.4.1',
     headline: 'Typing into a Settings field no longer sends the cursor to the end of it.',
     changes: [
