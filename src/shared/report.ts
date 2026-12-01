@@ -19,6 +19,7 @@ import type {
 } from './types.js'
 import { buildAboutText } from './about.js'
 import { blockedReasons } from './plex/blocked.js'
+import { copyBackWidth } from './plex/copy-back.js'
 import { explainProblem, nameFor, templateFor } from './plex/naming.js'
 import { tagsOf } from './plex/metadata.js'
 import { diagnoseMetrics, formatBytes, formatMs, metricsLines, phase, summarizeMetrics } from './metrics.js'
@@ -408,6 +409,13 @@ function describePerformanceSettings(settings: AppSettings): string[] {
       settings.outputPlacement === 'output-dir' ? ` -> ${settings.outputDirectory || '(not set)'}` : ''
     }`,
     `temp folder       ${settings.scratchDirectory || '(off — written straight to the destination)'}`,
+    `copies back       ${
+      !settings.scratchDirectory
+        ? 'n/a — nothing is copied back'
+        : settings.copyBackParallel
+          ? `up to ${copyBackWidth(settings)} at once`
+          : 'one at a time'
+    }`,
     `keep backups      ${settings.keepBackups}`,
     `target container  ${settings.targetContainer} (remux MKV to MP4: ${settings.remuxMkvToMp4})`,
     `resync subs       ${settings.resyncSubtitlesOnRepair}`,

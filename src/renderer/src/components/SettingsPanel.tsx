@@ -3,6 +3,7 @@ import type { AppSettings, EnvironmentInfo, ModeOverrides, RemoteCheck, RepairMo
 import { languageName, languageOptions } from '@shared/languages.js'
 import { MODE_LABEL, resolveMode } from '@shared/mode.js'
 import { RETENTION_CHOICES } from '@shared/backups.js'
+import { MOST_COPIES_AT_ONCE } from '@shared/plex/copy-back.js'
 import {
   SETTINGS_SECTIONS,
   sectionFrom,
@@ -1469,6 +1470,71 @@ function FilenameTemplateField({
 }
 
 /**
+ * How many finished repairs are copied back at once.
+ *
+ * One at a time is the safe default and was the only behaviour: two writes to
+ * one disk make it seek between two streams, and two transfers over one share
+ * split the upstream in half. But a single stream does not fill every link —
+ * a fast share with a round trip worth speaking of sits half idle while one
+ * copy waits for acknowledgements — and on those, two copies finish sooner
+ * than two in turn.
+ *
+ * Which one a library is cannot be settled from here, so this says what it
+ * does and leaves the number alone: the queue measures what each width
+ * actually carried and offers the better one while the copies are running.
+ */
+function CopyBackField({
+  settings,
+  set
+}: {
+  settings: AppSettings
+  set: (patch: Partial<AppSettings>) => void
+}): React.JSX.Element {
+  // A copy belongs to a repair, so there can never be more copies at once
+  // than files at once — a higher number here would never be reached.
+  const ceiling = Math.max(1, Math.min(MOST_COPIES_AT_ONCE, settings.concurrency))
+  const asked = Math.max(1, Math.min(ceiling, settings.copyBackAtOnce))
+
+  return (
+    <>
+      <Field
+        label="Copy several back at once"
+        inline
+        hint="Leave this off unless the queue says otherwise. It watches what the link carries at each setting and offers the faster one while files are copying."
+      >
+        <input
+          type="checkbox"
+          checked={settings.copyBackParallel}
+          onChange={(event) => set({ copyBackParallel: event.target.checked })}
+        />
+        <span className="muted">
+          {settings.copyBackParallel
+            ? `Up to ${asked} at a time`
+            : 'One at a time — the next copy waits for the one before it'}
+        </span>
+      </Field>
+
+      {settings.copyBackParallel ? (
+        <Field
+          label="How many at once"
+          hint={`At most ${ceiling} — how many files are worked on at once; raise Files at once first for more. The temp folder then holds up to ${ceiling + asked} films, because a repair that is copying lets another file start being read.`}
+        >
+          <input
+            type="number"
+            min={1}
+            max={ceiling}
+            value={asked}
+            onChange={(event) =>
+              set({ copyBackAtOnce: Math.max(1, Math.min(ceiling, Number(event.target.value) || 1)) })
+            }
+          />
+        </Field>
+      ) : null}
+    </>
+  )
+}
+
+/**
  * The scratch folder: write here first, then copy the finished file across.
  *
  * It is the one Output setting that is a performance choice rather than a
@@ -1505,15 +1571,18 @@ function ScratchFolderField({
       </Field>
 
       {chosen.length > 0 ? (
-        <p className="section-hint">
-          Each repair is written there, then copied back beside where it is going and checked. Only then is the
-          original moved aside, so a copy that fails costs nothing but the copy. The backup is kept or removed
-          exactly as the settings below say. The folder is ignored for a repair whose destination turns out to be
-          on the same disk, where the copy would save nothing.
-          {settings.remoteEnabled
-            ? ' It is also ignored while a remote host is in use: the work already runs where the files are.'
-            : ''}
-        </p>
+        <>
+          <p className="section-hint">
+            Each repair is written there, then copied back beside where it is going and checked. Only then is the
+            original moved aside, so a copy that fails costs nothing but the copy. The backup is kept or removed
+            exactly as the settings below say. The folder is ignored for a repair whose destination turns out to be
+            on the same disk, where the copy would save nothing.
+            {settings.remoteEnabled
+              ? ' It is also ignored while a remote host is in use: the work already runs where the files are.'
+              : ''}
+          </p>
+          <CopyBackField settings={settings} set={set} />
+        </>
       ) : null}
     </>
   )

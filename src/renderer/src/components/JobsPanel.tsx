@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { AboutInfo, AnalysisResult, AppSettings, EnvironmentInfo, Job, JobLogEntry } from '@shared/types.js'
 import { buildDiagnosticsReport, buildJobReport } from '@shared/report.js'
+import type { CopyBackReport } from '@shared/plex/runner.js'
 import { PHASE_LABEL, diagnoseMetrics, formatMs, phase, rankedPhases, summarizeMetrics } from '@shared/metrics.js'
 import { STAGE_DETAIL, describeProgress, stalledSeconds, stepsFor } from '@shared/stages.js'
 import { countCompleted, settledCount, summarizeOutcomes, visibleJobs } from '@shared/jobs.js'
@@ -155,6 +156,82 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GB`
 }
 
+/**
+ * What the link says about how many copies should run at once.
+ *
+ * It belongs here rather than in Settings because it is only true while the
+ * queue is working: the measurement is of this destination, with these files,
+ * now. Settings can say what the number is; only the queue can say what it
+ * bought.
+ *
+ * The runner lives in this window, so this is a read rather than a round
+ * trip, and it is read on a timer only while something is active.
+ */
+function CopyBackAdvice({
+  active,
+  onSettings
+}: {
+  /** Whether anything is queued or running. */
+  active: boolean
+  onSettings?: (patch: Partial<AppSettings>) => void
+}): React.JSX.Element | null {
+  const [report, setReport] = useState<CopyBackReport>()
+  /** The suggestion that was turned down, so it is not offered again. */
+  const [turnedDown, setTurnedDown] = useState<string>()
+  /** The width just applied, so the banner says what happened for a moment. */
+  const [applied, setApplied] = useState<number>()
+
+  useEffect(() => {
+    if (!active) {
+      setReport(undefined)
+      return
+    }
+    const read = (): void => setReport(window.videofilefixer.jobs.copyBack?.())
+    read()
+    const timer = setInterval(read, 2000)
+    return () => clearInterval(timer)
+  }, [active])
+
+  const advice = report?.advice
+  const key = advice ? `${advice.kind}:${advice.atOnce}` : undefined
+
+  if (applied != null) {
+    return (
+      <div className="banner advice">
+        <strong>Copying {applied} at a time now.</strong>{' '}
+        <span>
+          It takes effect from the next copy — anything already running is left alone. The queue goes on
+          measuring, and will say so if this turns out to be slower.
+        </span>
+      </div>
+    )
+  }
+
+  if (!advice || !key || !onSettings || turnedDown === key) return null
+
+  return (
+    <div className="banner advice">
+      <div className="advice-text">
+        <strong>{advice.headline}</strong>
+        <p>{advice.detail}</p>
+      </div>
+      <div className="advice-actions">
+        <button
+          className="primary"
+          onClick={() => {
+            onSettings({ copyBackParallel: advice.parallel, copyBackAtOnce: Math.max(1, advice.atOnce) })
+            setApplied(advice.atOnce)
+            setTimeout(() => setApplied(undefined), 12_000)
+          }}
+        >
+          {advice.kind === 'untried' ? `Try ${advice.atOnce} at once` : `Copy ${advice.atOnce} at once`}
+        </button>
+        <button onClick={() => setTurnedDown(key)}>Not now</button>
+      </div>
+    </div>
+  )
+}
+
 export default function JobsPanel({
   jobs,
   resultsByPath,
@@ -169,7 +246,8 @@ export default function JobsPanel({
   onClearQueue,
   onMove,
   onReveal,
-  onSave
+  onSave,
+  onSettings
 }: {
   jobs: Job[]
   resultsByPath: Map<string, AnalysisResult>
@@ -194,6 +272,13 @@ export default function JobsPanel({
   onReveal: (path: string) => void
   /** Write a report to a file the user picks; resolves to the path, or undefined. */
   onSave: (suggestedName: string, contents: string) => Promise<string | undefined>
+  /**
+   * Change a setting from here.
+   *
+   * Only the copy-back width uses it, and only because the evidence for that
+   * number exists nowhere but in a queue that is running.
+   */
+  onSettings?: (patch: Partial<AppSettings>) => void
 }): React.JSX.Element {
   const active = jobs.filter((job) => job.state === 'queued' || job.state === 'running')
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
@@ -480,6 +565,8 @@ export default function JobsPanel({
           ))}
         </div>
       ) : null}
+
+      <CopyBackAdvice active={active.length > 0} onSettings={onSettings} />
 
       {hideCompleted && visible.length === 0 ? (
         <div className="empty">Every repair here succeeded. Turn off Hide completed to see them.</div>

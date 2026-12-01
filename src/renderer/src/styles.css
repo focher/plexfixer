@@ -586,6 +586,38 @@ code {
 }
 
 /*
+ * A measurement offering to change a setting.
+ *
+ * Not a warning: nothing is wrong, and the orange a plain banner carries
+ * would say there was. It is the accent, and it sits above the queue it is
+ * about with the button that acts on it on the same line, because the whole
+ * point is that the evidence and the change are in one place.
+ */
+.banner.advice {
+  border-left-color: var(--accent);
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.banner.advice .advice-text {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.banner.advice .advice-text p {
+  margin: 4px 0 0;
+}
+
+.banner.advice .advice-actions {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/*
  * Buttons that spend something you cannot get back.
  *
  * The same two words the rest of the app uses: red is danger — this deletes

@@ -1400,6 +1400,7 @@ export default function App(): React.JSX.Element {
             appVersion={about?.version}
             about={about}
             settings={settings}
+            onSettings={(patch) => void updateSettings(patch)}
             libraryCounts={{
               total: results.length,
               passed: counts.passed,

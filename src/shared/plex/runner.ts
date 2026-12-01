@@ -7,7 +7,7 @@
  */
 
 import { newId } from '../ids.js'
-import { begin, timed, trace } from '../trace.js'
+import { begin, setFact, timed, trace } from '../trace.js'
 import type {
   AnalysisResult,
   AppSettings,
@@ -54,6 +54,7 @@ import {
 } from './output.js'
 import { outputProblem } from './verify.js'
 import { Gate, TaskQueue } from './queue.js'
+import { CopyRates, adviseCopyBack, type CopyBackAdvice, type CopyRate } from './copy-back.js'
 import { REFUSAL_REASON, inPlaceVerdict } from './inplace.js'
 import { matroskaPatchesFor, readMatroskaTracks } from './mkv-patch.js'
 import { explainProblem } from './naming.js'
@@ -85,6 +86,22 @@ export interface EnqueueOptions {
 
 export type JobListener = (job: Job) => void
 
+/** What the copies back are doing, and what the link has said about it. */
+export interface CopyBackReport {
+  /** How many may run at once. */
+  width: number
+  /** How many are running. */
+  running: number
+  /** How many finished repairs are waiting their turn. */
+  waiting: number
+  /** How many files run at once, which caps the width. */
+  ceiling: number
+  rates: CopyRate[]
+  totalWaitMs: number
+  howManyWaited: number
+  advice?: CopyBackAdvice
+}
+
 /**
  * A batch of repairs on its way into the queue.
  *
@@ -114,6 +131,17 @@ export class RepairRunner {
    * upstream in half, so both land later than they would have done in turn.
    */
   private readonly copyGate = new Gate()
+  /**
+   * What the copies back achieved, by how many ran at once.
+   *
+   * Kept for the life of the runner rather than per batch: the question it
+   * answers — does this destination go faster with two streams or one — is
+   * about the link, and the answer from the last ten films is the best
+   * evidence about the next one.
+   */
+  private readonly copyRates = new CopyRates()
+  /** How many files run at once, which is the most copies there could be. */
+  private concurrency: number
   private readonly jobs = new Map<string, Job>()
   private readonly batches = new Set<{ cancelled: boolean }>()
   /**
@@ -143,6 +171,7 @@ export class RepairRunner {
     private host: RepairHost
   ) {
     this.queue = new TaskQueue(concurrency)
+    this.concurrency = concurrency
   }
 
   /**
@@ -220,6 +249,46 @@ export class RepairRunner {
 
   setConcurrency(value: number): void {
     this.queue.setConcurrency(value)
+    this.concurrency = Math.max(1, Math.round(value) || 1)
+  }
+
+  /**
+   * How many finished repairs may be copied back at once, with effect now.
+   *
+   * Narrowing it does not interrupt a copy already running; see `Gate`.
+   */
+  setCopyBackWidth(value: number): void {
+    const width = Math.max(1, Math.round(value) || 1)
+    if (width === this.copyGate.allowed) return
+    trace('queue', `copies back at once: ${this.copyGate.allowed} -> ${width}`)
+    setFact('copies back at once', String(width))
+    this.copyGate.setWidth(width)
+  }
+
+  /**
+   * What the copies back are doing and what the link has said about it.
+   *
+   * Read while the queue runs — the advice is only worth anything while
+   * there is still something left to copy.
+   */
+  copyBackReport(now: number = performance.now()): CopyBackReport {
+    const rates = this.copyRates.rates(now)
+    return {
+      width: this.copyGate.allowed,
+      running: this.copyRates.runningNow,
+      waiting: this.copyGate.waitingCount,
+      ceiling: this.concurrency,
+      rates,
+      totalWaitMs: this.copyRates.totalWaitMs,
+      howManyWaited: this.copyRates.howManyWaited,
+      advice: adviseCopyBack({
+        rates,
+        width: this.copyGate.allowed,
+        ceiling: this.concurrency,
+        totalWaitMs: this.copyRates.totalWaitMs,
+        howManyWaited: this.copyRates.howManyWaited
+      })
+    }
   }
 
   list(): Job[] {
@@ -1359,8 +1428,10 @@ export class RepairRunner {
         const staging = this.jobs.get(id)
         if (staging) this.update({ ...staging, progress: { ...staging.progress, fraction: 0 } })
 
-        // Only one of these runs at a time. Whether this one had to wait for
+        // How many of these run at once is a setting; one, unless the link
+        // was measured and told otherwise. Whether this one had to wait for
         // its turn decides what to do with the queue slot it is holding.
+        const atOnce = this.copyGate.allowed
         const waitStarted = performance.now()
         let waitedItsTurn = false
         if (this.copyGate.tryEnter()) {
@@ -1383,11 +1454,15 @@ export class RepairRunner {
           this.log(
             id,
             'info',
-            'Waiting for the copy ahead of this one to finish',
-            'One file is copied back at a time. Two at once make a disk seek between two streams and a share ' +
-              'split its upstream in half, and both finish later than they would have done in turn.\n\n' +
-              'Nothing is at risk while it waits: the repair is whole in the scratch folder and the original ' +
-              'is untouched.'
+            atOnce === 1
+              ? 'Waiting for the copy ahead of this one to finish'
+              : `Waiting for a turn: ${atOnce} copies are already running`,
+            (atOnce === 1
+              ? 'One file is copied back at a time. Two at once make a disk seek between two streams and a ' +
+                'share split its upstream in half, and both finish later than they would have done in turn.'
+              : `This destination is set to take ${atOnce} copies at once, and that many are running.`) +
+              '\n\nNothing is at risk while it waits: the repair is whole in the scratch folder and the ' +
+              'original is untouched.'
           )
           const waitingJob = this.jobs.get(id)
           if (waitingJob) this.update({ ...waitingJob, message: 'waiting to copy back' })
@@ -1398,12 +1473,18 @@ export class RepairRunner {
         // whose files each wait a little is a queue that is too wide for the
         // link, and that only shows up when the small waits are counted.
         if (waitedItsTurn) {
-          this.addPhase(id, 'copy-wait', performance.now() - waitStarted, {
+          const waitedMs = performance.now() - waitStarted
+          this.addPhase(id, 'copy-wait', waitedMs, {
             note: 'another repair was copying to the destination'
           })
+          // Counted towards the case for widening: waits are the cost of the
+          // current width, and the queue offers to try one more only when
+          // they are adding up.
+          this.copyRates.waited(waitedMs)
         }
 
         const stageStarted = performance.now()
+        this.copyRates.began(id, stageStarted)
         try {
           const started = this.jobs.get(id)
           if (started) this.update({ ...started, message: undefined })
@@ -1423,12 +1504,19 @@ export class RepairRunner {
             settings,
             this.host,
             (copied) => {
+              // Every sample, whatever the stage says: this is the only
+              // measurement of what the link is carrying, and it is summed
+              // across the copies running rather than kept per file.
+              this.copyRates.progress(id, copied, performance.now())
               const job = this.jobs.get(id)
               if (!job || job.stage !== 'staging' || !total) return
               this.update({ ...job, progress: { ...job.progress, fraction: Math.min(1, copied / total) } })
             }
           )
         } finally {
+          // `total` trues up a copy that finished between two samples; a
+          // small file can move every byte without ever being sampled.
+          this.copyRates.finished(id, performance.now(), total)
           this.copyGate.leave()
         }
         const stageMs = performance.now() - stageStarted
@@ -1440,7 +1528,9 @@ export class RepairRunner {
         this.log(
           id,
           'info',
-          rate ? `Copied it back at about ${rate} MB/s` : 'Copied it back',
+          rate
+            ? `Copied it back at about ${rate} MB/s${atOnce > 1 ? `, with ${atOnce} copies allowed at once` : ''}`
+            : 'Copied it back',
           "It went straight to the original's own name. The original was moved aside first, and goes back " +
             'under that name if the copy does not finish.'
         )

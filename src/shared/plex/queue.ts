@@ -13,26 +13,64 @@ export interface QueuedTask<T> {
 }
 
 /**
- * A gate one caller passes through at a time.
+ * A gate a set number of callers pass through at a time.
  *
- * Written for the copy back out of the scratch folder. Several repairs read
- * and mux at once quite happily — that is what the concurrency setting is
- * for, and they are mostly reading. The copy at the end is all write, and to
- * one destination: two of them at once make a disk seek between two streams
- * and a share interleave two transfers, and both finish later than they would
- * have done one after the other.
+ * Written for the copy back out of the scratch folder, and one at a time is
+ * still what it does unless it is told otherwise. Several repairs read and
+ * mux at once quite happily — that is what the concurrency setting is for,
+ * and they are mostly reading. The copy at the end is all write, and to one
+ * destination: on a disk or a share that a single stream already fills, two
+ * at once make it seek between two streams or split its upstream in half, and
+ * both finish later than they would have done one after the other.
  *
- * Deliberately not a `TaskQueue` of one: there is no task to queue here, only
- * a stretch of an existing one to keep others out of, and the caller needs to
+ * A link a single stream does *not* fill is the other case, and it is common
+ * enough on a fast share to be worth a setting rather than an assumption. So
+ * the width can be opened, and `@shared/plex/copy-back` measures what that
+ * actually bought.
+ *
+ * Deliberately not a `TaskQueue`: there is no task to queue here, only a
+ * stretch of an existing one to keep others out of, and the caller needs to
  * know whether it had to wait.
  */
 export class Gate {
-  private held = false
+  private held = 0
   private readonly waiting: (() => void)[] = []
 
-  /** Whether somebody is through the gate right now. */
+  /**
+   * @param width how many may hold it at once; one unless said otherwise.
+   */
+  constructor(private width: number = 1) {
+    this.width = Math.max(1, Math.round(width) || 1)
+  }
+
+  /** Whether anybody is through the gate right now. */
   get busy(): boolean {
+    return this.held > 0
+  }
+
+  /** How many are through it right now. */
+  get holders(): number {
     return this.held
+  }
+
+  /** How many may hold it at once. */
+  get allowed(): number {
+    return this.width
+  }
+
+  /**
+   * Change how many may hold it at once, with effect now.
+   *
+   * Widening lets waiting callers straight through, up to the new width.
+   * Narrowing never interrupts a copy that is already running — a file
+   * part-way across a link is not worth throwing away to satisfy a number —
+   * so it simply holds the next ones back until enough have finished.
+   */
+  setWidth(value: number): void {
+    const next = Math.max(1, Math.round(value) || 1)
+    if (next === this.width) return
+    this.width = next
+    while (this.held < this.width && this.waiting.length > 0) this.waiting.shift()?.()
   }
 
   /** How many are waiting their turn. */
@@ -48,8 +86,8 @@ export class Gate {
    * queue slot so something else can be read meanwhile.
    */
   tryEnter(): boolean {
-    if (this.held) return false
-    this.held = true
+    if (this.held >= this.width) return false
+    this.held += 1
     return true
   }
 
@@ -69,7 +107,7 @@ export class Gate {
         if (settled) return
         settled = true
         signal?.removeEventListener('abort', abandon)
-        this.held = true
+        this.held += 1
         resolve(true)
       }
       const abandon = (): void => {
@@ -91,9 +129,9 @@ export class Gate {
    * leaving and the next holding it for a `tryEnter` to slip through.
    */
   leave(): void {
-    if (!this.held) return
-    this.held = false
-    this.waiting.shift()?.()
+    if (this.held === 0) return
+    this.held -= 1
+    if (this.held < this.width) this.waiting.shift()?.()
   }
 }
 

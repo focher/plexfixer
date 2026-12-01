@@ -28,6 +28,7 @@
 import { analyzeFile } from '@shared/plex/analyze.js'
 import { isImageSubtitle } from '@shared/plex/rules.js'
 import { DEFAULT_SETTINGS } from '@shared/defaults.js'
+import { adviseCopyBack, copyBackWidth } from '@shared/plex/copy-back.js'
 import type {
   AboutInfo,
   Job,
@@ -510,6 +511,34 @@ export function installPreviewBridge(): void {
         const [moved] = waitingOrder.splice(from, 1)
         waitingOrder.splice(to, 0, moved)
         return [...waitingOrder]
+      },
+      /**
+       * A link that has been measured at both widths, so the advice the queue
+       * offers can be looked at. The numbers are fixed, like everything here:
+       * a 10 GbE share where one stream reaches 95 MB/s and two reach 171.
+       */
+      copyBack: () => {
+        const width = copyBackWidth(settings)
+        const rates = [
+          { atOnce: 2, bytes: 24 * 1024 * 1024 * 1024, ms: 150_000, mbPerSecond: 171 },
+          { atOnce: 1, bytes: 12 * 1024 * 1024 * 1024, ms: 135_000, mbPerSecond: 95 }
+        ]
+        return {
+          width,
+          running: 1,
+          waiting: 2,
+          ceiling: Math.max(2, settings.concurrency),
+          rates,
+          totalWaitMs: 240_000,
+          howManyWaited: 3,
+          advice: adviseCopyBack({
+            rates,
+            width,
+            ceiling: Math.max(2, settings.concurrency),
+            totalWaitMs: 240_000,
+            howManyWaited: 3
+          })
+        }
       }
     },
     backups: {

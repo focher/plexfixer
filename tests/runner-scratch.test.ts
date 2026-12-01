@@ -18,7 +18,8 @@ import { analyzeFile } from '@shared/plex/analyze.js'
 import { probeFile } from '@shared/plex/probe.js'
 import { BACKUP_DIRECTORY } from '@shared/plex/output.js'
 import { TEMPORARY_QUIET_MS } from '@shared/temporary.js'
-import { RepairRunner } from '@shared/plex/runner.js'
+import { RepairRunner, type CopyBackReport } from '@shared/plex/runner.js'
+import { copyBackWidth } from '@shared/plex/copy-back.js'
 import type { AppSettings, Job } from '@shared/types.js'
 import type { RepairHost } from '@shared/host.js'
 import { localHost } from './node-host.js'
@@ -121,6 +122,7 @@ async function repairAll(
   runningDuringACopy: number
   readingDuringACopy: number
   filesInScratch: number
+  report: CopyBackReport | undefined
 }> {
   const base = hostWithSeparateVolumes(scratch)
   let copying = 0
@@ -162,6 +164,10 @@ async function repairAll(
     if (job.state === 'done' || job.state === 'failed' || job.state === 'skipped') done.set(job.id, job)
   }, host)
 
+  // What the window does when a runner is made or the settings change: the
+  // width is a setting, and nothing here would apply it otherwise.
+  runner.setCopyBackWidth(copyBackWidth(settings))
+
   const release = runner.beginBatch()
   for (const source of sources) {
     const probed = await probeFile(source, { ffprobePath: FFPROBE!, host: localHost() })
@@ -172,7 +178,14 @@ async function repairAll(
   for (let waited = 0; done.size < sources.length && waited < 120_000; waited += 50) {
     await new Promise((resolve) => setTimeout(resolve, 50))
   }
-  return { jobs: [...done.values()], copiesAtOnce, runningDuringACopy, readingDuringACopy, filesInScratch }
+  return {
+    jobs: [...done.values()],
+    copiesAtOnce,
+    runningDuringACopy,
+    readingDuringACopy,
+    filesInScratch,
+    report: runner.copyBackReport()
+  }
 }
 
 describe.runIf(enabled)('repairing through a scratch folder', () => {
@@ -385,6 +398,48 @@ describe.runIf(enabled)('several repairs sharing one destination', () => {
       expect(after.streams.some((stream) => stream.kind === 'video')).toBe(true)
     }
     expect(await readdir(scratch)).toEqual([])
+  })
+
+  /*
+   * The other kind of link: one a single stream cannot fill. Whether a
+   * library is that kind is measured rather than assumed, and this is the
+   * part the measurement cannot check for itself — that turning the setting
+   * on really does let two copies run together, and that what they carried is
+   * credited to the width that carried it.
+   */
+  it('copies two at a time when the setting says so, and measures it', { timeout: 120_000 }, async () => {
+    const library = join(dir, 'library-f')
+    const scratch = join(dir, 'scratch-f')
+    await mkdir(scratch, { recursive: true })
+    const sources = []
+    for (const name of ['One', 'Two', 'Three', 'Four']) sources.push(await film(join(library, `${name}.mp4`)))
+
+    const { jobs, copiesAtOnce, report } = await repairAll(
+      sources,
+      {
+        ...DEFAULT_SETTINGS,
+        preferredAudioLanguage: 'eng',
+        scratchDirectory: scratch,
+        concurrency: 2,
+        copyBackParallel: true,
+        copyBackAtOnce: 2
+      },
+      scratch
+    )
+
+    expect(jobs).toHaveLength(4)
+    expect(jobs.every((job) => job.state === 'done')).toBe(true)
+    expect(copiesAtOnce).toBe(2)
+    expect(report?.width).toBe(2)
+    expect(report?.rates.some((rate) => rate.atOnce === 2)).toBe(true)
+
+    // Two at once is a throughput question and never a safety one: every film
+    // still arrived, and nothing was left in the scratch folder.
+    expect(await readdir(scratch)).toEqual([])
+    for (const source of sources) {
+      const after = await probeFile(source, { ffprobePath: FFPROBE!, host: localHost() })
+      expect(after.streams.some((stream) => stream.kind === 'video')).toBe(true)
+    }
   })
 
   /*

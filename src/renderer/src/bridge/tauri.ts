@@ -27,7 +27,8 @@ import { ProbeError, probeFile } from '@shared/plex/probe.js'
 import { DOLBY_VISION_HDR10_FILTER } from '@shared/plex/rules.js'
 import { runScan, type KnownFile } from '@shared/plex/scan.js'
 import { loadLibrary } from '../library.js'
-import { RepairRunner } from '@shared/plex/runner.js'
+import { RepairRunner, type CopyBackReport } from '@shared/plex/runner.js'
+import { copyBackWidth } from '@shared/plex/copy-back.js'
 import { createBackupRegistry, findBackups } from '@shared/plex/backups-store.js'
 import { repairModeFor } from '@shared/mode.js'
 import { withOutput } from '@shared/plex/destination.js'
@@ -214,12 +215,16 @@ async function ensureRunner(): Promise<RepairRunner> {
     runner.setConcurrency(ready.settings.concurrency)
     runner.setHost(ready.host)
   }
+  runner.setCopyBackWidth(copyBackWidth(ready.settings))
   // The handful of settings that decide how a queue behaves, stated as they
   // are now rather than left to be worked out from a history of changes.
   setFact('files at once', String(ready.settings.concurrency))
   setFact('host', `${ready.host.kind} — ${ready.host.label}`)
   setFact('output', ready.settings.outputPlacement)
-  if (ready.settings.scratchDirectory.trim()) setFact('temp folder', ready.settings.scratchDirectory)
+  if (ready.settings.scratchDirectory.trim()) {
+    setFact('temp folder', ready.settings.scratchDirectory)
+    setFact('copies back at once', String(copyBackWidth(ready.settings)))
+  }
   setFact('ffmpeg', binaries.ffmpegPath)
   return runner
 }
@@ -461,6 +466,9 @@ interface NativeAbout {
  */
 function applyToRunningQueue(settings: AppSettings): void {
   runner?.setConcurrency(settings.concurrency)
+  // Taking effect while the queue runs is the point: the suggestion to change
+  // it is offered from the queue, next to the copies it is about.
+  runner?.setCopyBackWidth(copyBackWidth(settings))
 }
 
 function buildApi() {
@@ -1055,7 +1063,16 @@ function buildApi() {
        * applies to the list it is drawing.
        */
       move: async (id: string, index: number): Promise<string[] | undefined> => runner?.moveQueuedTo(id, index),
-      onUpdate: (listener: (job: Job) => void): Unsubscribe => jobUpdate.on(listener)
+      onUpdate: (listener: (job: Job) => void): Unsubscribe => jobUpdate.on(listener),
+      /**
+       * What the copies back out of the scratch folder are doing, and what
+       * this destination has said about how many should run at once.
+       *
+       * Read rather than pushed: the runner lives in this window, so there is
+       * no round trip to make, and the queue only wants it while it is on
+       * screen with something running.
+       */
+      copyBack: (): CopyBackReport | undefined => runner?.copyBackReport()
     },
     shell: {
       reveal: (path: string): Promise<void> => revealItemInDir(path),

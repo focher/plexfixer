@@ -587,6 +587,25 @@ export interface AppSettings {
    * scratch folder would only add a copy.
    */
   scratchDirectory: string
+  /**
+   * Copy more than one finished repair back at once.
+   *
+   * Off, and the copies out of the scratch folder go strictly one at a time:
+   * two writes to one disk make it seek between two streams, and two
+   * transfers over one share split the upstream in half. On a link where a
+   * single stream cannot fill the pipe — a fast share with a round trip worth
+   * speaking of — that is leaving half the link idle, and a second copy uses
+   * it. Which one a library is gets measured rather than guessed; see
+   * `@shared/plex/copy-back`.
+   */
+  copyBackParallel: boolean
+  /**
+   * How many to copy back at once when that is on.
+   *
+   * Capped by `concurrency`: a copy belongs to a repair, so there can never
+   * be more copies in flight than there are repairs being worked on.
+   */
+  copyBackAtOnce: number
   /** Keep the original file alongside/aside when writing in place. */
   keepBackups: boolean
   /** Days a backup is kept before it is removed automatically; 0 keeps it until removed by hand. */

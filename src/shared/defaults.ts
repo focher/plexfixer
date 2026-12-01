@@ -42,6 +42,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   // rename rather than a copy. Worth setting only when the destination is
   // slow enough that writing there twice beats writing there once badly.
   scratchDirectory: '',
+  copyBackParallel: false,
+  copyBackAtOnce: 2,
   keepBackups: true,
   // A week to notice a repair that went wrong, then the space comes back.
   backupRetentionDays: 7,
