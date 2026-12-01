@@ -12,9 +12,23 @@ import { describe, expect, it } from 'vitest'
 import { DEFAULT_SETTINGS } from '../src/shared/defaults.js'
 import { analyzeFile } from '../src/shared/plex/analyze.js'
 import { RepairRunner } from '@shared/plex/runner.js'
+import { buildJobReport } from '@shared/report.js'
 import { localHost } from './node-host.js'
 import type { AnalysisResult, Job } from '../src/shared/types.js'
 import { flags, mainAudio, mp4, subtitle, video } from './fixtures.js'
+
+function skippedJob(result: AnalysisResult): Job {
+  const updates: Job[] = []
+  const runner = new RepairRunner(
+    { ffmpegPath: '/nonexistent/ffmpeg', ffprobePath: '/nonexistent/ffprobe' },
+    1,
+    (job) => updates.push(job),
+    localHost()
+  )
+  const job = runner.enqueue({ result, settings: DEFAULT_SETTINGS, mode: 'force-transcode' })
+  expect(job.state).toBe('skipped')
+  return job
+}
 
 function skipMessage(result: AnalysisResult): string {
   const updates: Job[] = []
@@ -82,5 +96,67 @@ describe('the plan it was skipped with', () => {
     expect(dolbyVision7.plan.trackChanges).toEqual([])
     expect(dolbyVision7.plan.actions).toEqual([])
     expect(dolbyVision7.findings.some((finding) => finding.code === 'default-subtitle-unwanted')).toBe(true)
+  })
+})
+
+/**
+ * The report has to describe the file the job actually read.
+ *
+ * A row is as old as the last scan. A file repaired in an earlier run still
+ * has a row listing the faults it no longer has, and the report was built from
+ * that row — so a skipped job printed a blocker and a two-step plan directly
+ * above "Skipped: nothing to change". The queue was right and unreadable.
+ */
+describe('the analysis a report is written from', () => {
+  /** One note, and nothing any repair can do about it: the shape of the real file. */
+  const oneUnfixableNote = analyzeFile(
+    mp4(
+      [
+        video({ language: 'eng' }),
+        mainAudio({ index: 1, codec: 'aac', language: 'eng' }),
+        subtitle({ index: 2, codec: 'mov_text', language: 'eng', disposition: flags({ default: true }) })
+      ],
+      { faststart: true }
+    ),
+    DEFAULT_SETTINGS
+  )
+
+  /** The same file as the library last saw it: before it was repaired. */
+  const asTheRowRemembersIt = analyzeFile(
+    mp4(
+      [
+        video({ language: undefined }),
+        mainAudio({ index: 1, codec: 'aac', language: 'eng' }),
+        subtitle({ index: 2, codec: 'mov_text', language: 'eng', disposition: flags({ default: true }) })
+      ],
+      { faststart: false }
+    ),
+    DEFAULT_SETTINGS
+  )
+
+  it('is kept on the job, not fetched from the row', () => {
+    const job = skippedJob(oneUnfixableNote)
+    expect(job.analysis).toBe(oneUnfixableNote)
+  })
+
+  it('does not print a plan the job never had', () => {
+    // The row still says the index is at the back and a track is untagged.
+    expect(asTheRowRemembersIt.findings.some((f) => f.code === 'mp4-not-faststart')).toBe(true)
+    expect(asTheRowRemembersIt.plan.actions.length).toBeGreaterThan(0)
+
+    const job = skippedJob(oneUnfixableNote)
+    const report = buildJobReport({ job, result: asTheRowRemembersIt })
+
+    expect(report).toMatch(/state      skipped/)
+    expect(report).not.toMatch(/moov atom/)
+    expect(report).toMatch(/\(no actions\)/)
+  })
+
+  it('counts one note as one note', () => {
+    const job = skippedJob(oneUnfixableNote)
+    expect(oneUnfixableNote.findings).toHaveLength(1)
+    const detail = job.log.at(-1)?.detail ?? ''
+    expect(detail).toMatch(/1 note was recorded/)
+    expect(detail).not.toMatch(/note were/)
   })
 })

@@ -176,6 +176,28 @@ export function StopIcon(props: IconProps): React.JSX.Element {
  * Dots rather than lines: the conventional grip, and the one thing on a row
  * that reads as "take hold of this" without a label.
  */
+/** Remove: a waste basket, for taking a track out of a file. */
+export function TrashIcon(props: IconProps): React.JSX.Element {
+  return (
+    <Svg {...props}>
+      <path d="M2.5 4h11" />
+      <path d="M6 4V2.5h4V4" />
+      <path d="M4 4l.7 8.6a1 1 0 0 0 1 .9h4.6a1 1 0 0 0 1-.9L12 4" />
+      <path d="M6.6 6.8v4M9.4 6.8v4" />
+    </Svg>
+  )
+}
+
+/** Put back: an undo arrow, for a track struck out by mistake. */
+export function UndoIcon(props: IconProps): React.JSX.Element {
+  return (
+    <Svg {...props}>
+      <path d="M2.5 8a5.5 5.5 0 1 0 1.6-3.9" />
+      <path d="M2.5 2.5v3h3" />
+    </Svg>
+  )
+}
+
 export function GripIcon(props: IconProps): React.JSX.Element {
   return (
     <svg

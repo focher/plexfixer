@@ -64,6 +64,7 @@ import {
   isWithin,
   loadLibrary,
   matchesSearch,
+  probesWorthKeeping,
   stalePaths,
   writeLibrary,
   type LibraryEntry
@@ -726,6 +727,40 @@ export default function App(): React.JSX.Element {
   )
 
   /**
+   * Take what the queue just read back into the table.
+   *
+   * A file is probed again as it is queued, so by the time a batch is in the
+   * list the library holds a staler picture of every file in it than the queue
+   * does. Rows that have moved on — repaired in an earlier run, edited by
+   * something else — are corrected here, which is what stops a file already
+   * put right from being offered for the same repair for ever.
+   *
+   * One write for the batch, not one per file.
+   */
+  const absorbProbes = useCallback((queued: Job[]): void => {
+    const fresh = probesWorthKeeping(queued, (path) => libraryRef.current.has(path))
+    if (fresh.length === 0) return
+
+    const now = Date.now()
+    const entries: LibraryEntry[] = []
+    for (const { path, file } of fresh) {
+      const known = libraryRef.current.get(path)
+      if (!known) continue
+      entries.push({ ...known, file, scannedAt: now })
+    }
+    if (entries.length === 0) return
+
+    setLibrary((previous) => {
+      const next = new Map(previous)
+      for (const entry of entries) next.set(entry.path, entry)
+      return next
+    })
+    void writeLibrary(entries, []).catch((error: unknown) =>
+      console.error('Could not save what the queue probed', error)
+    )
+  }, [])
+
+  /**
    * Queue a repair that has been asked about, or needed no asking.
    *
    * `output` is this run's destination when it is not the standing one; it is
@@ -738,9 +773,9 @@ export default function App(): React.JSX.Element {
       // on its way in, so a large batch takes a while to arrive — and watching
       // it arrive, with Cancel all in reach, beats staring at the library.
       setTab('jobs')
-      await window.videofilefixer.jobs.enqueue(requests, mode, output)
+      absorbProbes(await window.videofilefixer.jobs.enqueue(requests, mode, output))
     },
-    []
+    [absorbProbes]
   )
 
   /**
@@ -767,8 +802,9 @@ export default function App(): React.JSX.Element {
       [{ file: entry.file, scanRoot: entry.scanRoot, edits, editsOnly: onlyThis }],
       'safe-remux'
     )
+    absorbProbes(queued)
     if (onlyThis) for (const job of queued) rescanAfterRef.current.add(job.id)
-  }, [])
+  }, [absorbProbes])
 
   /**
    * Read a file again once its own edit has been written.
@@ -798,8 +834,8 @@ export default function App(): React.JSX.Element {
     })
     if (items.length === 0) return
     setTab('jobs')
-    await window.videofilefixer.jobs.enqueue(items, 'safe-remux')
-  }, [])
+    absorbProbes(await window.videofilefixer.jobs.enqueue(items, 'safe-remux'))
+  }, [absorbProbes])
 
   /* --- drag and drop ---------------------------------------------------- */
 

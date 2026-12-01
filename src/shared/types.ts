@@ -1036,6 +1036,17 @@ export interface Job {
   finishedAt?: number
   /** Ordered record of what the repair actually did, for sharing in a report. */
   log: JobLogEntry[]
+  /**
+   * The analysis this job was decided from.
+   *
+   * Every file is probed again on its way into the queue, and that probe — not
+   * the one the library row was built from — is what the plan and the skip are
+   * decided by. Kept here because a report that shows a different analysis
+   * from the one the job acted on is a report that cannot be read: a skipped
+   * job printed "nothing to change" underneath the blocker and the two-step
+   * plan its stale row still claimed.
+   */
+  analysis?: AnalysisResult
   /** What each stage of the repair cost; filled in as the job runs. */
   metrics?: JobMetrics
   /** Where it has got to. */
@@ -1112,6 +1123,15 @@ export interface TrackEdit {
   default?: boolean
   /** Shown automatically for foreign dialogue. */
   forced?: boolean
+  /**
+   * Leave this track out of the file.
+   *
+   * Unlike the rest of a track edit this cannot be written where the file
+   * lies: a language tag is a fixed-width field in a header, and a track is
+   * every byte of itself. Removing one means writing the file again without
+   * it, which the in-place check already refuses for exactly this reason.
+   */
+  remove?: boolean
 }
 
 /**

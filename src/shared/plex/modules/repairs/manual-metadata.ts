@@ -46,7 +46,8 @@ function says(edit: TrackEdit): boolean {
     edit.title !== undefined ||
     edit.language !== undefined ||
     edit.default !== undefined ||
-    edit.forced !== undefined
+    edit.forced !== undefined ||
+    edit.remove === true
   )
 }
 
@@ -73,10 +74,15 @@ export const manualMetadata: RepairModule = {
 
     const tags = cleanTags(edits.tags)
     const overrides = new Map<number, TrackEdit>()
+    const removing = new Set<number>()
     for (const [index, edit] of Object.entries(edits.tracks ?? {})) {
-      if (says(edit)) overrides.set(Number(index), edit)
+      if (!says(edit)) continue
+      // A track on its way out is not an override of anything: whatever else
+      // was typed into its row stops mattering the moment it is removed.
+      if (edit.remove) removing.add(Number(index))
+      else overrides.set(Number(index), edit)
     }
-    if (Object.keys(tags).length === 0 && overrides.size === 0) return {}
+    if (Object.keys(tags).length === 0 && overrides.size === 0 && removing.size === 0) return {}
 
     const byIndex = new Map<number, MediaStream>(file.streams.map((stream) => [stream.index, stream]))
     const parts: string[] = []
@@ -84,6 +90,7 @@ export const manualMetadata: RepairModule = {
       parts.push(`${Object.keys(tags).length} file tag${Object.keys(tags).length === 1 ? '' : 's'}`)
     }
     if (overrides.size > 0) parts.push(`${overrides.size} track${overrides.size === 1 ? '' : 's'}`)
+    if (removing.size > 0) parts.push(`${removing.size} track${removing.size === 1 ? '' : 's'} removed`)
 
     return {
       strategy: 'remux',
@@ -92,12 +99,24 @@ export const manualMetadata: RepairModule = {
       amendTrackChanges: (changes) => {
         const touched = new Set<number>()
         const merged = changes.map((change) => {
+          // Asked for by hand beats every rule, including a rule that had
+          // plans for a track that is not going to be there.
+          if (removing.has(change.streamIndex)) {
+            return { ...change, drop: true, reason: 'Removed by hand' }
+          }
           const edit = overrides.get(change.streamIndex)
           // A track being dropped is not a track being renamed.
           if (!edit || change.drop) return change
           touched.add(change.streamIndex)
           return merge(change, edit)
         })
+
+        for (const index of removing) {
+          if (changes.some((change) => change.streamIndex === index)) continue
+          const stream = byIndex.get(index)
+          if (!stream) continue
+          merged.push({ streamIndex: index, kind: stream.kind, drop: true, reason: 'Removed by hand' })
+        }
 
         for (const [index, edit] of overrides) {
           if (touched.has(index)) continue
@@ -115,8 +134,11 @@ export const manualMetadata: RepairModule = {
         {
           label: `Write the metadata you set (${parts.join(' and ')})`,
           detail:
-            'The streams are copied untouched; only what the file says about itself changes. A track name or a ' +
-            'file tag is not a fixed-width field, so the file is rewritten rather than edited where it lies.'
+            removing.size > 0
+              ? 'The streams that stay are copied untouched; the ones you removed are not written at all. ' +
+                'Taking a track out means writing the file again without it, so this copies the file once.'
+              : 'The streams are copied untouched; only what the file says about itself changes. A track name or a ' +
+                'file tag is not a fixed-width field, so the file is rewritten rather than edited where it lies.'
         }
       ]
     }

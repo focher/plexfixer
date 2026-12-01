@@ -16,6 +16,7 @@ import { formatAudioCodec, formatBytes, formatVideoCodec, parentDirectory } from
 import { defaultAudioStream, videoStreams } from '@shared/plex/tracks.js'
 import { BoltIcon, CheckIcon, CopyIcon, InfoIcon, RefreshIcon, TagIcon, WrenchIcon } from './icons.js'
 import { mediaKindLabel, mediaTitle } from '@shared/plex/title.js'
+import { useColumns } from '../columns.js'
 import { buildFileReport } from '@shared/report.js'
 import { blockingFindings } from '@shared/plex/blocked.js'
 import { useState } from 'react'
@@ -261,22 +262,41 @@ function CopyReportButton({
 
 export default function ResultsTable(props: ResultsTableProps): React.JSX.Element {
   const allSelected = props.results.length > 0 && props.results.every((r) => props.selected.has(r.file.path))
+  const { style, Grip } = useColumns('videofilefixer.columns.library', 7)
 
   return (
-    <div className="results">
+    <div className="results" style={style}>
       <div className="row header">
-        <input
-          type="checkbox"
-          checked={allSelected}
-          onChange={props.onToggleAll}
-          aria-label="Select all files"
-        />
-        <SortHeader label="Status" column="status" sort={props.sort} onSort={props.onSort} />
-        <span>Type</span>
-        <SortHeader label="Title" column="name" sort={props.sort} onSort={props.onSort} />
-        <SortHeader label="Issues" column="reason" sort={props.sort} onSort={props.onSort} />
-        <SortHeader label="Proposed action" column="plan" sort={props.sort} onSort={props.onSort} />
-        <span>Action</span>
+        <span className="head">
+          <input
+            type="checkbox"
+            checked={allSelected}
+            onChange={props.onToggleAll}
+            aria-label="Select all files"
+          />
+          <Grip index={0} label="first" />
+        </span>
+        <span className="head">
+          <SortHeader label="Status" column="status" sort={props.sort} onSort={props.onSort} />
+          <Grip index={1} label="Status" />
+        </span>
+        <span className="head">
+          <span>Type</span>
+          <Grip index={2} label="Type" />
+        </span>
+        <span className="head">
+          <SortHeader label="Title" column="name" sort={props.sort} onSort={props.onSort} />
+          <Grip index={3} label="Title" />
+        </span>
+        <span className="head">
+          <SortHeader label="Issues" column="reason" sort={props.sort} onSort={props.onSort} />
+          <Grip index={4} label="Issues" />
+        </span>
+        <span className="head">
+          <SortHeader label="Proposed action" column="plan" sort={props.sort} onSort={props.onSort} />
+          <Grip index={5} label="Proposed action" />
+        </span>
+        <span className="head">Action</span>
       </div>
 
       {props.results.map((result) => {

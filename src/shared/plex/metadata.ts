@@ -14,6 +14,7 @@
  */
 
 import type { MediaFile, MediaStream, MetadataEdit, TrackEdit } from '../types.js'
+import { isCoverArt } from './tracks.js'
 
 export type { MetadataEdit, TrackEdit }
 
@@ -100,7 +101,12 @@ export function isEmptyEdit(edit: MetadataEdit | undefined): boolean {
   if (!edit) return true
   if (Object.keys(cleanTags(edit.tags)).length > 0) return false
   return Object.values(edit.tracks ?? {}).every(
-    (track) => track.title === undefined && track.language === undefined && track.default === undefined && track.forced === undefined
+    (track) =>
+      track.title === undefined &&
+      track.language === undefined &&
+      track.default === undefined &&
+      track.forced === undefined &&
+      !track.remove
   )
 }
 
@@ -127,9 +133,45 @@ export function changesAnything(edit: MetadataEdit | undefined, file: MediaFile)
     if (track.language !== undefined && stream.language !== track.language) return true
     if (track.default !== undefined && stream.disposition.default !== track.default) return true
     if (track.forced !== undefined && stream.disposition.forced !== track.forced) return true
+    // A track that is in the file and is being taken out of it is a change by
+    // any reading; nothing it could already say makes it not one.
+    if (track.remove) return true
   }
 
   return false
+}
+
+/**
+ * Why this track cannot be taken out, when it cannot.
+ *
+ * A file with no video is not a film and a film with no audio is not watchable,
+ * so the last of either stays. Everything else may go: subtitles entirely,
+ * extra video tracks, and the embedded poster — which is a video stream by
+ * the container's reckoning but nobody's idea of the picture.
+ *
+ * Tracks already struck out in the same edit are counted as gone, so removing
+ * three of four audio tracks leaves the fourth refusing rather than letting
+ * them all be removed one at a time.
+ */
+export function whyKeepTrack(
+  file: MediaFile,
+  edit: MetadataEdit | undefined,
+  index: number
+): string | undefined {
+  const stream = file.streams.find((one) => one.index === index)
+  if (!stream) return undefined
+  if (stream.kind === 'subtitle') return undefined
+  if (stream.kind === 'video' && isCoverArt(stream)) return undefined
+
+  const going = (one: MediaStream): boolean => one.index !== index && edit?.tracks?.[one.index]?.remove === true
+  const left = file.streams.filter(
+    (one) => one.kind === stream.kind && !going(one) && !(one.kind === 'video' && isCoverArt(one))
+  )
+
+  if (left.length > 1) return undefined
+  return stream.kind === 'video'
+    ? 'This is the only video track; a file without one is not a film.'
+    : 'This is the only audio track left; a film without sound is not worth writing.'
 }
 
 /* ------------------------------------------------------------------ *

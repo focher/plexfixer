@@ -49,6 +49,16 @@ function changesFor(file: MediaFile, edits: MetadataEdit): TrackPlanChange[] {
     const change: TrackPlanChange = { streamIndex: index, kind: stream.kind, reason: 'Set by hand' }
     let asks = false
 
+    // Removal first and on its own: a track that is not going to be in the
+    // file cannot also be given a name, and a plan saying both would be read
+    // by the command builder as a contradiction it has to resolve.
+    if (edit.remove) {
+      change.drop = true
+      change.reason = 'Removed by hand'
+      changes.push(change)
+      continue
+    }
+
     if (edit.language !== undefined && normalizeLanguage(edit.language) !== normalizeLanguage(stream.language)) {
       change.setLanguage = normalizeLanguage(edit.language)
       asks = true
@@ -102,9 +112,11 @@ export function analyzeEditOnly(file: MediaFile, settings: AppSettings, edits: M
     file.container === 'mp4' ? 'mp4' : file.container === 'matroska' ? 'mkv' : settings.targetContainer
 
   const parts: string[] = []
+  const removed = trackChanges.filter((change) => change.drop).length
   const languages = trackChanges.filter((change) => change.setLanguage).length
   const named = trackChanges.filter((change) => change.setTitle !== undefined).length
   const flags = trackChanges.filter((change) => change.setDefault != null || change.setForced != null).length
+  if (removed > 0) parts.push(`remove ${removed} track${removed === 1 ? '' : 's'}`)
   if (languages > 0) parts.push(`${languages} language tag${languages === 1 ? '' : 's'}`)
   if (named > 0) parts.push(`${named} track name${named === 1 ? '' : 's'}`)
   if (flags > 0) parts.push(`${flags} default/forced flag${flags === 1 ? '' : 's'}`)
@@ -132,7 +144,11 @@ export function analyzeEditOnly(file: MediaFile, settings: AppSettings, edits: M
     metadataTags: wroteTags ? metadataTags : undefined,
     unresolved: [],
     requiresTranscode: false,
-    costNote: asks ? 'Metadata only — written into the file where it lies, where the container allows' : 'Nothing to do'
+    costNote: !asks
+      ? 'Nothing to do'
+      : removed > 0
+        ? 'Stream copy — the file is written again without the tracks you removed'
+        : 'Metadata only — written into the file where it lies, where the container allows'
   }
 
   const primary = resolvePrimaryLanguage(file, settings, edits)

@@ -15,7 +15,14 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import type { AnalysisResult, AppSettings, MetadataEdit, TrackEdit } from '@shared/types.js'
-import { EDITABLE_TAGS, changesAnything, episodeFieldsFor, isEmptyEdit, tagsOf } from '@shared/plex/metadata.js'
+import {
+  EDITABLE_TAGS,
+  changesAnything,
+  episodeFieldsFor,
+  isEmptyEdit,
+  tagsOf,
+  whyKeepTrack
+} from '@shared/plex/metadata.js'
 import { analyzeFile } from '@shared/plex/analyze.js'
 import { analyzeEditOnly, writeCost } from '@shared/plex/edit-only.js'
 import { languageOptions } from '@shared/languages.js'
@@ -23,6 +30,7 @@ import { guessEpisode, guessTitle, type TmdbKind } from '@shared/tmdb.js'
 import { anythingAskable, metadataSession } from '@shared/metadata/service.js'
 import { tagsFor } from '@shared/metadata/tags.js'
 import { isProblem, type MetadataMatch, type MetadataProvider } from '@shared/metadata/providers/types.js'
+import { TrashIcon, UndoIcon } from './icons.js'
 
 type Lookup =
   | { state: 'idle' }
@@ -121,6 +129,20 @@ export default function MetadataDialog({
 
   const setTrack = (index: number, patch: TrackEdit): void => {
     setTracks((previous) => ({ ...previous, [index]: { ...previous[index], ...patch } }))
+  }
+
+  /**
+   * Strike a track out, or put it back.
+   *
+   * Nothing is written here either: a removed track is struck out in the list
+   * and counted into the plan below, like every other change on this screen,
+   * and is only gone once the file is written again without it.
+   */
+  const toggleRemoval = (index: number): void => {
+    setTracks((previous) => {
+      const already = previous[index]?.remove === true
+      return { ...previous, [index]: { ...previous[index], remove: already ? undefined : true } }
+    })
   }
 
   /** What a track will be, once the edit and the file are put together. */
@@ -359,13 +381,17 @@ export default function MetadataDialog({
                   <th>Language</th>
                   <th>Plays by default</th>
                   <th>Forced</th>
+                  <th aria-label="Remove" />
                 </tr>
               </thead>
               <tbody>
                 {file.streams
                   .filter((stream) => stream.kind === 'audio' || stream.kind === 'subtitle' || stream.kind === 'video')
-                  .map((stream) => (
-                    <tr key={stream.index}>
+                  .map((stream) => {
+                    const going = tracks[stream.index]?.remove === true
+                    const keep = whyKeepTrack(file, edit, stream.index)
+                    return (
+                    <tr key={stream.index} className={going ? 'track-removed' : undefined}>
                       <td className="mono">{stream.index}</td>
                       <td>
                         {stream.kind} · <span className="mono">{stream.codec}</span>
@@ -374,6 +400,7 @@ export default function MetadataDialog({
                         <input
                           type="text"
                           aria-label={`Name of track ${stream.index}`}
+                          disabled={going}
                           value={valueFor(stream.index, 'title', stream.title ?? '') ?? ''}
                           onChange={(event) => setTrack(stream.index, { title: event.target.value })}
                         />
@@ -381,6 +408,7 @@ export default function MetadataDialog({
                       <td>
                         <select
                           aria-label={`Language of track ${stream.index}`}
+                          disabled={going}
                           value={valueFor(stream.index, 'language', stream.language) ?? ''}
                           onChange={(event) => setTrack(stream.index, { language: event.target.value })}
                         >
@@ -395,6 +423,7 @@ export default function MetadataDialog({
                         <input
                           type="checkbox"
                           aria-label={`Track ${stream.index} plays by default`}
+                          disabled={going}
                           checked={valueFor(stream.index, 'default', stream.disposition.default) ?? false}
                           onChange={(event) => setTrack(stream.index, { default: event.target.checked })}
                         />
@@ -404,13 +433,38 @@ export default function MetadataDialog({
                           <input
                             type="checkbox"
                             aria-label={`Track ${stream.index} is forced`}
+                            disabled={going}
                             checked={valueFor(stream.index, 'forced', stream.disposition.forced) ?? false}
                             onChange={(event) => setTrack(stream.index, { forced: event.target.checked })}
                           />
                         ) : null}
                       </td>
+                      <td className="track-remove-cell">
+                        <button
+                          type="button"
+                          className={`track-remove${going ? ' is-removing' : ''}`}
+                          // The reason it cannot go is the tooltip, so a
+                          // disabled button is never a mystery.
+                          title={
+                            keep && !going
+                              ? keep
+                              : going
+                                ? `Keep track ${stream.index} after all`
+                                : `Remove track ${stream.index} from the file`
+                          }
+                          aria-label={
+                            going ? `Keep track ${stream.index}` : `Remove track ${stream.index}`
+                          }
+                          aria-pressed={going}
+                          disabled={keep !== undefined && !going}
+                          onClick={() => toggleRemoval(stream.index)}
+                        >
+                          {going ? <UndoIcon /> : <TrashIcon />}
+                        </button>
+                      </td>
                     </tr>
-                  ))}
+                    )
+                  })}
               </tbody>
             </table>
           </section>

@@ -849,7 +849,12 @@ button.stat[aria-pressed='true']:hover:not(:disabled) {
  */
 .row {
   display: grid;
-  grid-template-columns: 24px 88px 84px minmax(0, 1.1fr) minmax(0, 1.15fr) minmax(0, 1fr) 156px;
+  /* Each track reads its own custom property, so a column somebody dragged is
+     one value set on the list and every other column keeps the width this
+     rule gives it — including the narrower set below. */
+  grid-template-columns:
+    var(--col-0, 24px) var(--col-1, 88px) var(--col-2, 84px) var(--col-3, minmax(0, 1.1fr))
+    var(--col-4, minmax(0, 1.15fr)) var(--col-5, minmax(0, 1fr)) var(--col-6, 156px);
   gap: 10px;
   align-items: center;
   padding: 5px 12px;
@@ -859,7 +864,9 @@ button.stat[aria-pressed='true']:hover:not(:disabled) {
 
 @media (max-width: 1120px) {
   .row {
-    grid-template-columns: 22px 80px 72px minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 0.9fr) 150px;
+    grid-template-columns:
+      var(--col-0, 22px) var(--col-1, 80px) var(--col-2, 72px) var(--col-3, minmax(0, 1fr))
+      var(--col-4, minmax(0, 1.1fr)) var(--col-5, minmax(0, 0.9fr)) var(--col-6, 150px);
     gap: 8px;
   }
 }
@@ -2360,6 +2367,57 @@ button.expander:hover:not(:disabled) {
 }
 
 /*
+ * A track on its way out.
+ *
+ * Struck through rather than hidden: the row has to stay where it is so the
+ * list still reads as the file's track list, and so putting it back is one
+ * click on the same line rather than a search for what disappeared.
+ */
+.metadata-track-table tr.track-removed td {
+  opacity: 0.45;
+  text-decoration: line-through;
+  text-decoration-color: var(--fail);
+}
+
+.metadata-track-table tr.track-removed .track-remove-cell {
+  opacity: 1;
+  text-decoration: none;
+}
+
+.track-remove-cell {
+  width: 1%;
+  white-space: nowrap;
+  text-align: right;
+}
+
+.track-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: none;
+  color: var(--text-faint);
+  cursor: pointer;
+  line-height: 0;
+}
+
+.track-remove:hover:not(:disabled) {
+  color: var(--fail);
+  border-color: var(--border);
+}
+
+.track-remove.is-removing {
+  color: var(--accent);
+}
+
+.track-remove:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+/*
  * The two offers in the metadata preview: what this edit costs on its own,
  * and what repairing the file as well would cost. Quieter than a block
  * heading, because they sit inside one.
@@ -2428,7 +2486,8 @@ button.expander:hover:not(:disabled) {
   /* The third column carries "621ms · 1024 MB/s · 356x realtime", which is
      wider than a bare duration ever was. The last holds up to two 28px icons:
      a waiting repair can be dragged elsewhere, or stopped. */
-  grid-template-columns: 84px minmax(0, 1fr) 225px 62px;
+  grid-template-columns:
+    var(--col-0, 84px) var(--col-1, minmax(0, 1fr)) var(--col-2, 225px) var(--col-3, 62px);
   gap: 12px;
   align-items: center;
   padding: 6px 12px;
@@ -3898,4 +3957,98 @@ select.bulk-metadata-found {
   flex: 1;
   min-width: 0;
   height: 6px;
+}
+
+/* ---------- resizable columns ---------- */
+
+/*
+ * The edge between two columns.
+ *
+ * A header cell holds its own right-hand edge, so the handle moves with the
+ * column rather than being positioned against a total that changes as soon as
+ * anything is dragged. It is a button, so a column can be widened without a
+ * mouse, and it shows itself on hover rather than drawing six vertical lines
+ * across a list that is mostly read, not rearranged.
+ */
+.head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.col-grip {
+  position: absolute;
+  top: -5px;
+  bottom: -5px;
+  /* Half of it sits in the gap between columns, which is where the edge looks
+     like it is. */
+  right: -10px;
+  width: 11px;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.col-grip::after {
+  content: '';
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 5px;
+  width: 1px;
+  background: var(--border);
+  opacity: 0;
+  transition: opacity 90ms ease-out;
+}
+
+.row.header:hover .col-grip::after,
+.job.header:hover .col-grip::after {
+  opacity: 1;
+}
+
+.col-grip:hover::after,
+.col-grip:focus-visible::after {
+  opacity: 1;
+  background: var(--accent);
+  width: 2px;
+}
+
+.col-grip:focus-visible {
+  outline: none;
+}
+
+/* While an edge is being dragged, nothing else on the page reacts to the
+   pointer: no text selects, no row highlights, and the cursor stays the one
+   that says what is happening. */
+body.resizing-columns {
+  cursor: col-resize;
+  user-select: none;
+}
+
+body.resizing-columns * {
+  pointer-events: none;
+}
+
+/* ---------- the queue's own header ---------- */
+
+.job.header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: rgb(244 247 251 / 96%);
+  backdrop-filter: blur(6px);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-faint);
+  padding-top: 6px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+
+.job.header > * {
+  min-width: 0;
 }

@@ -596,6 +596,9 @@ export class RepairRunner {
       outputPath,
       strategy: result.plan.strategy,
       mode,
+      // What this job was decided from, so the report shows that and not
+      // whatever the library row still believes.
+      analysis: result,
       state: 'queued',
       stage: 'waiting',
       // Recorded now rather than read from the settings later: remote mode is
@@ -2464,8 +2467,10 @@ function nothingToDo(result: AnalysisResult): {
       message: 'Nothing to change — the notes on this file need no repair',
       text: 'nothing to change',
       detail:
-        `${result.findings.length} note${result.findings.length === 1 ? '' : 's'} were recorded for this file, ` +
-        'none of which call for the file to be rewritten.'
+        (result.findings.length === 1
+          ? '1 note was recorded for this file, and it does not call for the file to be rewritten.'
+          : `${result.findings.length} notes were recorded for this file, none of which call for the file ` +
+            'to be rewritten.')
     }
   }
 

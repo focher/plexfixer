@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { AboutInfo, AnalysisResult, AppSettings, EnvironmentInfo, Job, JobLogEntry } from '@shared/types.js'
 import { buildDiagnosticsReport, buildJobReport } from '@shared/report.js'
+import { useColumns } from '../columns.js'
 import type { CopyBackReport } from '@shared/plex/runner.js'
 import { PHASE_LABEL, diagnoseMetrics, formatMs, phase, rankedPhases, summarizeMetrics } from '@shared/metrics.js'
 import { STAGE_DETAIL, describeProgress, stalledSeconds, stepsFor } from '@shared/stages.js'
@@ -280,6 +281,7 @@ export default function JobsPanel({
    */
   onSettings?: (patch: Partial<AppSettings>) => void
 }): React.JSX.Element {
+  const columns = useColumns('videofilefixer.columns.queue', 4)
   const active = jobs.filter((job) => job.state === 'queued' || job.state === 'running')
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
   // Ticks only while something is running, so an idle queue costs nothing.
@@ -576,7 +578,27 @@ export default function JobsPanel({
         <div className="empty">Nothing here matches that any more.</div>
       ) : null}
 
-      <div className="results">
+      <div className="results" style={columns.style}>
+        {/*
+          The queue had no header at all: four columns that nobody could name,
+          and nothing to take hold of to resize one. The labels are what the
+          rows already are.
+        */}
+        <div className="job header">
+          <span className="head">
+            State
+            <columns.Grip index={0} label="State" />
+          </span>
+          <span className="head">
+            Repair
+            <columns.Grip index={1} label="Repair" />
+          </span>
+          <span className="head">
+            Progress
+            <columns.Grip index={2} label="Progress" />
+          </span>
+          <span className="head" />
+        </div>
         {visible.map((job) => {
           const open = expanded.has(job.id)
           const summary = summarizeMetrics(job.metrics)

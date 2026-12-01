@@ -27,7 +27,13 @@ import { traceReport, traceTotals } from './trace.js'
 
 export interface ReportContext {
   job: Job
-  /** The analysis the job was built from, when it is still around. */
+  /**
+   * The analysis the job was decided from.
+   *
+   * The job carries its own; the library's row is the fallback for a job
+   * queued before this was recorded. They can disagree — the row is as old as
+   * the last scan — and the job's is the one that explains what it did.
+   */
   result?: AnalysisResult
   environment?: EnvironmentInfo
   appVersion?: string
@@ -324,7 +330,12 @@ export function buildFileReport(context: FileReportContext): string {
 }
 
 export function buildJobReport(context: ReportContext): string {
-  const { job, result, environment } = context
+  const { job, environment } = context
+  // The job's own analysis wins. The caller passes the library's row, which is
+  // as old as the last scan: a file repaired since then still has a row full
+  // of findings, and printing those under "Skipped: nothing to change" reads
+  // as the queue ignoring what the report itself is showing.
+  const result = job.analysis ?? context.result
   const out: string[] = []
 
   out.push(`# Video File Fixer repair report`)
@@ -472,7 +483,7 @@ export function buildDiagnosticsReport(context: DiagnosticsContext): string {
   // Most recent first: the repair someone is asking about is the last one run.
   const ordered = [...jobs].sort((a, b) => (b.finishedAt ?? b.startedAt ?? 0) - (a.finishedAt ?? a.startedAt ?? 0))
   for (const job of ordered.slice(0, 25)) {
-    const result = context.resultsByPath?.get(job.sourcePath)
+    const result = job.analysis ?? context.resultsByPath?.get(job.sourcePath)
     out.push('')
     out.push(`• ${job.sourcePath}`)
     out.push(`  ${job.state} · ${job.strategy} · mode ${job.mode}${job.message ? ` · ${job.message}` : ''}`)
