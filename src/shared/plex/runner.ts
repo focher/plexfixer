@@ -24,6 +24,7 @@ import type {
 } from '../types.js'
 import type { RepairHost } from '../host.js'
 import { FfmpegError, runFfmpeg } from './ffmpeg-run.js'
+import { adviseOnMuxerRefusal, nameStreamsIn, type OutputStream } from './ffmpeg-streams.js'
 import { ProbeError, probeFile } from './probe.js'
 import { withQueuedOrder } from '../jobs.js'
 import { QtFaststartError, runQtFaststart } from './qt-faststart.js'
@@ -1306,7 +1307,7 @@ export class RepairRunner {
       return
     }
 
-    const { args, encoderLabel } = buildRepairCommand({
+    const { args, encoderLabel, outputs } = buildRepairCommand({
       result,
       settings,
       caps,
@@ -1408,13 +1409,20 @@ export class RepairRunner {
       }
 
       if (!probed) {
-        outputBytes = await this.remux(id, result, finalArgs, temporaryPath, signal)
+        try {
+          outputBytes = await this.remux(id, result, finalArgs, temporaryPath, signal)
+        } catch (error) {
+          // ffmpeg names the stream it refused in its own numbering, which
+          // appears nowhere else in this app. Translated before it becomes
+          // the job's message, so the report says which track it was.
+          throw this.nameTheTrack(id, error, outputs, result.file)
+        }
 
         // Confirm the output is a readable media file with the streams we asked
         // for. ffmpeg can exit 0 having produced something unplayable.
         this.setStage(id, 'verifying')
         const verifyStarted = performance.now()
-        probed = await this.verifyOutput(id, temporaryPath, signal)
+        probed = await this.verifyOutput(id, temporaryPath, signal, scratch.directory !== undefined)
         this.addPhase(id, 'verify', performance.now() - verifyStarted)
       }
       this.log(id, 'info', 'Re-probed the output', describeStreams(probed))
@@ -1844,6 +1852,36 @@ export class RepairRunner {
   }
 
   /**
+   * Put the track's own name into an ffmpeg failure, and say what to do.
+   *
+   * ffmpeg refers to its output in per-type ordinals — `aost#0:2` is the
+   * third audio stream it was asked to write — and nothing else in this app
+   * numbers anything that way. The command builder knows which input stream
+   * each of those came from, so the message is rewritten to name the track
+   * the way every other screen names it.
+   *
+   * Where the failure is the muxer refusing a packet, there is something
+   * specific to say as well: that is the track's own data, not the file
+   * around it, and the ways out are to leave the track out or to re-encode
+   * it. Both are things the app can already do.
+   */
+  private nameTheTrack(
+    id: string,
+    error: unknown,
+    outputs: readonly OutputStream[],
+    file: MediaFile
+  ): unknown {
+    if (!(error instanceof FfmpegError) || error.message === 'Cancelled') return error
+
+    const advice = adviseOnMuxerRefusal(error.stderrTail, outputs, file)
+    if (advice) this.log(id, 'warn', 'One track is what ffmpeg refused', advice)
+
+    const named = nameStreamsIn(error.message, outputs)
+    if (named === error.message) return error
+    return new FfmpegError(named, error.exitCode, nameStreamsIn(error.stderrTail, outputs))
+  }
+
+  /**
    * Probe the output, with a second and third go at it.
    *
    * ffmpeg exiting is not the same as the output being readable. Across a
@@ -1857,7 +1895,28 @@ export class RepairRunner {
    * A genuinely broken output fails every attempt and is still refused — this
    * buys it a few seconds, not the benefit of the doubt.
    */
-  private async verifyOutput(id: string, temporaryPath: string, signal: AbortSignal): Promise<MediaFile> {
+  private async verifyOutput(
+    id: string,
+    temporaryPath: string,
+    signal: AbortSignal,
+    /**
+     * Where the file was written, which decides what to say about the retry.
+     *
+     * The retry exists for one reason: a share can have the index visible
+     * before the data behind it is, and ffprobe asked at that moment refuses a
+     * file that is perfectly good a second later. Written straight to the
+     * destination, that is the likeliest explanation and worth offering.
+     *
+     * Written to the temp folder it is not, and saying it is sends somebody
+     * off to investigate a network that had nothing to do with it — the file
+     * never went near the library. The temp folder is somewhere on the machine
+     * doing the work and on a different volume from the destination, which is
+     * all this knows about it: it is nominated as a fast local disk but
+     * nothing checks that, so the wording says what is true rather than
+     * asserting the disk is local.
+     */
+    wroteToTempFolder: boolean
+  ): Promise<MediaFile> {
     let lastError: unknown
     for (let attempt = 0; attempt <= VERIFY_RETRY_PAUSES_MS.length; attempt += 1) {
       if (attempt > 0) {
@@ -1867,7 +1926,12 @@ export class RepairRunner {
           'warn',
           `The output did not read back cleanly; trying again in ${Math.round(pause / 1000)}s`,
           `${lastError instanceof Error ? lastError.message : String(lastError)}\n\n` +
-            'A file just written across a network share is not always readable the instant the write ends.'
+            (wroteToTempFolder
+              ? 'This went to the temp folder rather than to the library, so the library’s share has nothing ' +
+                'to do with it. Unless that folder is itself on a share there is nothing to wait for — but a ' +
+                'read costs seconds and the copy cost minutes, so it is asked twice more before being ' +
+                'thrown away.'
+              : 'A file just written across a network share is not always readable the instant the write ends.')
         )
         await delay(pause)
         if (signal.aborted) throw new Error('Cancelled')

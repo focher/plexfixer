@@ -28,7 +28,11 @@ export function tagsFor(match: MetadataMatch): Record<string, string> {
     if (match.episodeTitle) tags.title = match.episodeTitle
     tags.show = match.title
     tags.season_number = String(match.season)
+    // Both: `episode_sort` is the atom a player reads an episode number out
+    // of, and `episode_id` is where this app has always put it. Writing only
+    // the second leaves a file whose number has to be guessed from an ID.
     tags.episode_id = String(match.episode)
+    tags.episode_sort = String(match.episode)
   } else {
     tags.title = match.title
   }

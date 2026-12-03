@@ -372,6 +372,7 @@ describe('episodeTags', () => {
       show: 'Breaking Bad',
       season_number: '5',
       episode_id: '14',
+      episode_sort: '14',
       date: '2013-09-15',
       description: 'Everything comes apart.',
       genre: 'Drama, Crime'
@@ -383,7 +384,10 @@ describe('episodeTags', () => {
       title: 'Ozymandias',
       show: 'Breaking Bad',
       season_number: '5',
-      episode_id: '14'
+      // Both atoms: `episode_sort` is the number a player reads, `episode_id`
+      // is the free-form ID this app has always also written.
+      episode_id: '14',
+      episode_sort: '14'
     })
   })
 })

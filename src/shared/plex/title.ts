@@ -23,6 +23,7 @@
 
 import type { MediaFile } from '../types.js'
 import { guessEpisode, tidy } from '../tmdb.js'
+import { episodeNumberOf } from './metadata.js'
 
 export interface MediaTitle {
   kind: 'movie' | 'episode'
@@ -70,7 +71,8 @@ export function mediaTitle(file: MediaFile): MediaTitle {
   // 1. What the file says about itself.
   const show = tag(tags, 'show')
   const season = number(tag(tags, 'season_number'))
-  const episode = number(tag(tags, 'episode_id'))
+  // The atom that holds an episode number; see `episodeNumberOf`.
+  const episode = number(episodeNumberOf(tags))
   if (show && episode !== undefined) {
     return {
       kind: 'episode',

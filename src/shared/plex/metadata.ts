@@ -43,10 +43,47 @@ export const EDITABLE_TAGS: readonly {
   { key: 'episode_id', label: 'Episode', hint: 'The episode number', forEpisodes: true }
 ]
 
-const TAG_KEYS = new Set(EDITABLE_TAGS.map((tag) => tag.key))
+/**
+ * Written and read back, but never shown as a field of its own.
+ *
+ * An MP4 keeps two different things about an episode. `tves` is the episode
+ * *number*, and ffmpeg calls it `episode_sort`. `tven` is the episode *ID* — a
+ * free-form string — and ffmpeg calls it `episode_id`.
+ *
+ * This app used to read the number out of `episode_id`, on the reasoning that
+ * it was the field it also wrote. That holds for a file this app tagged and
+ * fails for every file anything else tagged: iTunes, Subler and MetaX all
+ * write a production code into `tven`, and for a television episode that code
+ * is very often season and episode run together. So a perfectly well named
+ * `English Teacher S2E2 - Trash.m4v` reads back as episode **202**, and a
+ * naming pattern then renames it to `S2E202`.
+ *
+ * So the number is read from `episode_sort` first and written to both. There
+ * is one field on screen, it is the episode number, and it lands in the atom
+ * that holds episode numbers.
+ */
+const ALSO_WRITTEN: readonly string[] = ['episode_sort']
+
+const TAG_KEYS = new Set([...EDITABLE_TAGS.map((tag) => tag.key), ...ALSO_WRITTEN])
 
 /** The tags that hold a number, and are read back as one. */
-const NUMBERED = new Set(['season_number', 'episode_id'])
+const NUMBERED = new Set(['season_number', 'episode_id', 'episode_sort'])
+
+/**
+ * The episode number this file states, from the tag that actually holds one.
+ *
+ * `episode_sort` is the number. `episode_id` is consulted only when there is
+ * no `episode_sort` — for a container that has no such distinction, and for
+ * every file this app itself tagged before it knew the difference — and even
+ * then it is only believed when it is a plain number.
+ */
+export function episodeNumberOf(tags: Record<string, string>): string {
+  const read = (key: string): string => bareNumber((tags[key] ?? '').trim())
+  const sorted = read('episode_sort')
+  if (sorted !== '') return sorted
+  const id = read('episode_id')
+  return /^\d+$/.test(id) ? id : ''
+}
 
 /**
  * A season or episode number with its leading zeros taken off.
@@ -74,6 +111,39 @@ export function cleanTags(tags: Record<string, string> | undefined): Record<stri
     if (trimmed === '') continue
     out[key] = trimmed
   }
+
+  return out
+}
+
+/**
+ * The tags an edit would actually change, against what the file already says.
+ *
+ * One copy of this, because there were two and they had drifted: the edit-only
+ * path compared first and the whole-repair path did not, so a lookup writing
+ * the title a file already carried rewrote the file from end to end.
+ *
+ * The episode number is written to both atoms — `episode_sort`, which is the
+ * number, and `episode_id`, which is where this app has always put it — but
+ * only when the number is being written anyway. Mirroring it unconditionally
+ * would make every file that has one atom and not the other look like it
+ * needed rewriting, which for a six-gigabyte film is a poor trade for an atom
+ * nobody asked about.
+ */
+export function tagsToWrite(file: MediaFile, edits: MetadataEdit): Record<string, string> {
+  const current = tagsOf(file)
+  const out: Record<string, string> = {}
+  for (const [key, value] of Object.entries(cleanTags(edits.tags))) {
+    if ((current[key] ?? '') !== value) out[key] = value
+  }
+
+  const mirrorWanted =
+    out.episode_sort === undefined &&
+    out.episode_id !== undefined &&
+    /^\d+$/.test(out.episode_id) &&
+    // Not when the file already says it: the number is being corrected in the
+    // ID, and the atom that holds the number is already right.
+    (current.episode_sort ?? '') !== out.episode_id
+  if (mirrorWanted) out.episode_sort = out.episode_id
   return out
 }
 
@@ -88,7 +158,10 @@ export function cleanTags(tags: Record<string, string> | undefined): Record<stri
  */
 export function tagsOf(file: MediaFile): Record<string, string> {
   const out: Record<string, string> = {}
-  for (const { key } of EDITABLE_TAGS) {
+  // `ALSO_WRITTEN` is read back as well as written: a tag this app writes and
+  // then cannot see is a tag every later edit thinks it still has to write,
+  // which is a whole file rewritten to change nothing.
+  for (const key of [...EDITABLE_TAGS.map((tag) => tag.key), ...ALSO_WRITTEN]) {
     // ffprobe reports tag names in whatever case the container used.
     const found = Object.entries(file.tags).find(([name]) => name.toLowerCase() === key)
     if (found) out[key] = NUMBERED.has(key) ? bareNumber(found[1]) : found[1]
@@ -211,7 +284,7 @@ export function episodeFieldsFor(
 ): EpisodeFields {
   const stated = (key: string): string => (tags[key] ?? '').trim()
   const season = stated('season_number') || (guessed ? String(guessed.season) : '')
-  const episode = stated('episode_id') || (guessed ? String(guessed.episode) : '')
+  const episode = episodeNumberOf(tags) || (guessed ? String(guessed.episode) : '')
   const show = stated('show')
 
   return {

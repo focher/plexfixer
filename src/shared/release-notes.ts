@@ -34,6 +34,49 @@ export interface ReleaseNote {
 /** Newest first. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '0.5.4',
+    headline:
+      'Episodes tagged by iTunes, Subler or MetaX are no longer renamed to the wrong number, and a repair that fails inside ffmpeg says which track it was.',
+    changes: [
+      {
+        title: 'Episodes keep their own numbers',
+        body:
+          'An MP4 holds two different things about an episode: `tves`, the number, and `tven`, a free-form '
+          + 'ID. This app read the number out of the second, which is right for a file it tagged itself and '
+          + 'wrong for every file iTunes, Subler or MetaX tagged \u2014 those put a production code in '
+          + '`tven`, and for television that code is usually the season and episode run together. So a '
+          + 'correctly named S2E2 read back as episode 202, and a repair with a naming pattern set renamed '
+          + 'the file to S2E202. The number now comes from the atom that holds numbers, and is written to '
+          + 'both. If a repair has already renamed files this way, repairing them again puts the names back.'
+      },
+      {
+        title: 'A failed repair says which track ffmpeg refused',
+        body:
+          'ffmpeg names the stream it would not write in its own numbering \u2014 \u201caost#0:2\u201d is '
+          + 'the third audio stream it was asked to produce, which is not a number shown anywhere else in '
+          + 'the app, and working out which track it meant took replaying the whole mapping by hand. A '
+          + 'failure now names the track the way every other screen does, and where the muxer refused a '
+          + 'packet it says what to do about it: that track\u2019s own data is the problem, so remove it on '
+          + 'the metadata screen or re-encode the file.'
+      },
+      {
+        title: 'A lookup no longer rewrites a file to set tags it already has',
+        body:
+          'Writing metadata folded into a whole repair wrote every tag it was given, whether or not the file '
+          + 'already said it \u2014 so anything that re-read an already-tagged file copied the whole thing '
+          + 'from end to end to change nothing. It compares first now, the way saving an edit on its own '
+          + 'always has, and the two paths share the one comparison.'
+      },
+      {
+        title: 'The retry after a bad write stops blaming your network',
+        body:
+          'When a repair written to the temp folder could not be read back, the app suggested a network '
+          + 'share might still be catching up \u2014 about a file that never went near the library. It now '
+          + 'says that only when the file was written to the destination.'
+      }
+    ]
+  },
+  {
     version: '0.5.3',
     headline:
       'A watch folder takes what your download client finishes, converts it, names it and files it away \u2014 and holds anything that does not pass. One thing can be changed across a whole selection at once.',

@@ -45,7 +45,11 @@ export const MP4_TAG_FLAGS: Readonly<Record<string, string>> = {
   comment: '-comment',
   show: '-show',
   season_number: '-season',
-  episode_id: '-episodeid'
+  episode_id: '-episodeid',
+  // `tves`, the episode number itself. Written beside `-episodeid` so the
+  // fast path can write everything an edit asks for; without it, any edit
+  // naming an episode fell back to a full rewrite of the file.
+  episode_sort: '-episode'
 }
 
 /** Whether every tag in this edit is one mp4tags can write. */

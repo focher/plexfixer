@@ -19,7 +19,7 @@
  */
 
 import { guessEpisode } from '../tmdb.js'
-import { bareNumber } from './metadata.js'
+import { bareNumber, episodeNumberOf } from './metadata.js'
 
 /** The longest stem this will write, before the suffix and the extension. */
 const MAX_STEM = 180
@@ -74,8 +74,9 @@ export const SUGGESTED_EPISODE_TEMPLATES: readonly { template: string; label: st
  */
 export function looksLikeEpisode(tags: Record<string, string>, fileName: string): boolean {
   const has = (key: string): boolean => (tags[key] ?? '').trim() !== ''
-  if (has('show') && (has('season_number') || has('episode_id'))) return true
-  if (has('season_number') && has('episode_id')) return true
+  const numbered = episodeNumberOf(tags) !== ''
+  if (has('show') && (has('season_number') || numbered)) return true
+  if (has('season_number') && numbered) return true
   return guessEpisode(fileName) !== undefined
 }
 
@@ -140,7 +141,10 @@ function valueFor(key: string, tags: Record<string, string>, sourceStem: string)
     case 'season':
       return bareNumber(tag('season_number'))
     case 'episode':
-      return bareNumber(tag('episode_id'))
+      // From `episode_sort`, not `episode_id`: the second is a free-form ID
+      // and is routinely a production code, which is how a correctly named
+      // S2E2 came to be renamed S2E202. See `episodeNumberOf`.
+      return episodeNumberOf(tags)
     case 'genre':
       return tag('genre')
     case 'name':

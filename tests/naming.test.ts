@@ -207,3 +207,56 @@ describe('which pattern applies', () => {
     expect(templateFor(templates, {}, 'Breaking.Bad.S05E14.mkv')).toBe('{show} - S{season}E{episode}')
   })
 })
+
+/**
+ * Where the episode number is read from.
+ *
+ * An MP4 holds two different things. `tves` is the episode number and ffprobe
+ * calls it `episode_sort`; `tven` is a free-form episode *ID* and ffprobe
+ * calls it `episode_id`. This app used to read the number out of the second,
+ * which is right for a file it tagged itself and wrong for every file iTunes,
+ * Subler or MetaX tagged — those write a production code into `tven`, and for
+ * television that code is very often the season and episode run together.
+ *
+ * The cost was not a cosmetic one. A correctly named
+ * `English Teacher S2E2 - Trash.m4v` read back as episode 202, and the naming
+ * pattern then renamed it `S2E202` — silently, across a whole library.
+ */
+describe('which tag holds the episode number', () => {
+  const pattern = '{show} - S{season}E{episode} - {title}'
+
+  it('takes the number from episode_sort, not the ID beside it', () => {
+    const tags = {
+      show: 'English Teacher',
+      season_number: '2',
+      episode_id: '202',
+      episode_sort: '2',
+      title: 'Trash'
+    }
+    expect(nameFor(pattern, tags, 'whatever').stem).toBe('English Teacher - S2E2 - Trash')
+  })
+
+  it('falls back to the ID when it is a plain number and nothing else says', () => {
+    // Every file this app tagged before it knew the difference looks like
+    // this, and for those the ID really is the number.
+    const tags = { show: 'Barry', season_number: '1', episode_id: '8', title: 'Know Your Truth' }
+    expect(nameFor(pattern, tags, 'whatever').stem).toBe('Barry - S1E8 - Know Your Truth')
+  })
+
+  it('declines a production code that is not a number at all', () => {
+    const tags = { show: 'Barry', season_number: '1', episode_id: 'BAR-108', title: 'Chapter Eight' }
+    expect(nameFor(pattern, tags, 'original name').problem?.kind).toBe('empty')
+    expect(nameFor(pattern, tags, 'original name').stem).toBe('original name')
+  })
+
+  it('still reads an episode written with leading zeros', () => {
+    const tags = { show: 'Barry', season_number: '01', episode_id: 'x', episode_sort: '08', title: 'T' }
+    expect(nameFor(pattern, tags, 'whatever').stem).toBe('Barry - S1E8 - T')
+  })
+
+  it('knows a file is an episode from the sort tag alone', () => {
+    expect(looksLikeEpisode({ season_number: '2', episode_sort: '2' }, 'anything.m4v')).toBe(true)
+    // A production code on its own is not a number and says nothing.
+    expect(looksLikeEpisode({ episode_id: 'BAR-108' }, 'anything.m4v')).toBe(false)
+  })
+})

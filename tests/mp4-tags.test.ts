@@ -40,13 +40,21 @@ describe('the mapping to mp4tags', () => {
     expect(MP4_TAG_FLAGS.title).toBe('-song')
   })
 
-  it('writes the episode number as -episodeid, not -episode', () => {
-    // They are different atoms: -episode writes `tves`, which ffprobe reports
-    // as `episode_sort`, while Video File Fixer reads `episode_id`. Using -episode
-    // would put the number somewhere nothing reads it back from, so the edit
-    // would appear to apply and then be gone on the next scan.
+  /*
+   * Two atoms, and the fast path has to be able to write both.
+   *
+   * `-episodeid` writes `tven`, the free-form episode ID, and `-episode`
+   * writes `tves`, the number. This app writes the number to both, so a flag
+   * missing here would send any edit naming an episode down the full-rewrite
+   * path — six gigabytes copied to set one atom.
+   */
+  it('can write both episode atoms, which are different atoms', () => {
     expect(MP4_TAG_FLAGS.episode_id).toBe('-episodeid')
-    expect(Object.values(MP4_TAG_FLAGS)).not.toContain('-episode')
+    expect(MP4_TAG_FLAGS.episode_sort).toBe('-episode')
+  })
+
+  it('can write everything an edit naming an episode produces', () => {
+    expect(canWriteWithMp4Tags({ show: 'Barry', season_number: '1', episode_id: '8', episode_sort: '8' })).toBe(true)
   })
 })
 

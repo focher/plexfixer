@@ -9,7 +9,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { analyzeFile } from '@shared/plex/analyze.js'
-import { episodeFieldsFor } from '@shared/plex/metadata.js'
+import { episodeFieldsFor, tagsToWrite } from '@shared/plex/metadata.js'
 import { inPlaceVerdict } from '@shared/plex/inplace.js'
 import { buildRepairCommand } from '@shared/plex/command.js'
 import { DEFAULT_SETTINGS } from '../src/shared/defaults.js'
@@ -263,5 +263,40 @@ describe('what the editor starts with', () => {
   it('takes the year from the date the file carries', () => {
     const fields = episodeFieldsFor({ date: '2017-02-01' }, guessed, 'The Expanse', undefined)
     expect(fields.year).toBe('2017')
+  })
+})
+
+/**
+ * The two episode atoms, on the way out.
+ *
+ * The screen has one Episode field; the file has two places to put it. The
+ * number goes to both — but only when it is being written anyway, because
+ * mirroring it unconditionally would make every file holding one atom and not
+ * the other look like it needed rewriting from end to end.
+ */
+describe('writing an episode number', () => {
+  const episode = (tags: Record<string, string>): MediaFile =>
+    mp4([video({ language: 'eng' }), mainAudio({ index: 1, language: 'eng' })], { tags })
+
+  it('writes the number to both atoms when it is being changed', () => {
+    const file = episode({ show: 'Barry', season_number: '1', episode_id: '7' })
+    expect(tagsToWrite(file, { tags: { episode_id: '8' } })).toEqual({ episode_id: '8', episode_sort: '8' })
+  })
+
+  it('does not rewrite a file just to add the second atom', () => {
+    // The file says episode 8 already, in the only atom it has. Adding the
+    // other one is not worth copying six gigabytes for.
+    const file = episode({ show: 'Barry', season_number: '1', episode_id: '8' })
+    expect(tagsToWrite(file, { tags: { episode_id: '8' } })).toEqual({})
+  })
+
+  it('reads the file back from whichever atom holds the number', () => {
+    const file = episode({ show: 'Barry', season_number: '1', episode_id: '108', episode_sort: '8' })
+    expect(tagsToWrite(file, { tags: { episode_id: '8' } })).toEqual({ episode_id: '8' })
+  })
+
+  it('leaves a production code alone rather than mirroring it', () => {
+    const file = episode({ show: 'Barry', season_number: '1' })
+    expect(tagsToWrite(file, { tags: { episode_id: 'BAR-108' } })).toEqual({ episode_id: 'BAR-108' })
   })
 })

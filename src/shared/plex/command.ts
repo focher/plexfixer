@@ -19,6 +19,7 @@ import { canStreamCopyIntoMp4, DOLBY_VISION_HDR10_FILTER, isMp4NativeSubtitle } 
 import { UNDEFINED_LANGUAGE, languageForContainer } from '../languages.js'
 import { h264LevelLabel } from './h264-level.js'
 import { isCoverArt } from './tracks.js'
+import type { OutputStream } from './ffmpeg-streams.js'
 
 /** Per-type output ordinal for a mapped stream. */
 interface MappedStream {
@@ -193,6 +194,16 @@ export interface BuiltCommand {
   args: string[]
   /** Encoder used for video, when re-encoding. */
   encoderLabel?: string
+  /**
+   * Which input stream each output stream came from.
+   *
+   * Handed back because ffmpeg talks about its output in per-type ordinals —
+   * `aost#0:2` is the third audio stream out, not the third stream and not
+   * track 2 — and only the thing that built the `-map` order can turn that
+   * back into a track the person reading the message would recognise. See
+   * `ffmpeg-streams.ts`.
+   */
+  outputs: OutputStream[]
 }
 
 export function buildRepairCommand(options: BuildCommandOptions): BuiltCommand {
@@ -586,7 +597,18 @@ export function buildRepairCommand(options: BuildCommandOptions): BuiltCommand {
   args.push('-f', toMp4 ? 'mp4' : 'matroska')
   args.push('-y', outputPath)
 
-  return { args, encoderLabel }
+  return {
+    args,
+    encoderLabel,
+    // Only what `ffmpeg-streams` needs: the three fields that turn an
+    // `aost#0:2` back into a track, and nothing that would tie that module to
+    // this one's internals.
+    outputs: mapped.map((entry) => ({
+      specifier: entry.specifier,
+      ordinal: entry.ordinal,
+      source: entry.source
+    }))
+  }
 }
 
 /* ------------------------------------------------------------------ *

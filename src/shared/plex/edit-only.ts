@@ -26,7 +26,7 @@
 
 import type { AnalysisResult, AppSettings, MediaFile, RepairPlan, TrackPlanChange } from '../types.js'
 import { languageName, normalizeLanguage } from '../languages.js'
-import { EDITABLE_TAGS, cleanTags, tagsOf, type MetadataEdit } from './metadata.js'
+import { EDITABLE_TAGS, cleanTags, tagsToWrite, type MetadataEdit } from './metadata.js'
 import { resolvePrimaryLanguage } from './tracks.js'
 import { REFUSAL_REASON, inPlaceVerdict } from './inplace.js'
 import { isMp4Container, isTagEditOnly } from './mp4-tags.js'
@@ -122,16 +122,6 @@ function asked(file: MediaFile, edits: MetadataEdit): string[] {
   }
 
   return lines
-}
-
-/** The file-level tags that would actually change something. */
-function tagsToWrite(file: MediaFile, edits: MetadataEdit): Record<string, string> {
-  const current = tagsOf(file)
-  const out: Record<string, string> = {}
-  for (const [key, value] of Object.entries(cleanTags(edits.tags))) {
-    if ((current[key] ?? '') !== value) out[key] = value
-  }
-  return out
 }
 
 /**
