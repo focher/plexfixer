@@ -155,6 +155,7 @@ export default function FileDetail({
   environment,
   appVersion,
   onApplyMetadata,
+  onRefresh,
   onSubtitleWritten,
   onClose,
   outputOverride,
@@ -174,6 +175,18 @@ export default function FileDetail({
   appVersion?: string
   /** Queue a repair that writes what was set on the metadata screen. */
   onApplyMetadata?: (path: string, edit: MetadataEdit, onlyThis: boolean) => void
+  /**
+   * Read this file again, resolving once the row holds what is on disk.
+   *
+   * The metadata screen waits for it before opening. Everything on that
+   * screen is a comparison against what the file currently says — which
+   * fields differ, what the plan is, whether Save is worth offering — and the
+   * row it would otherwise be built from is as old as the last scan. Editing
+   * against a stale reading is how an edit comes to be written, correctly,
+   * and change nothing: the job re-reads the file, finds it already says what
+   * was asked, and writes nothing. One probe here removes the whole class.
+   */
+  onRefresh?: (path: string) => Promise<void> | void
   /** A subtitle track went into the film, so the row's streams are stale. */
   onSubtitleWritten?: (path: string) => void
   /** Shown as a panel beside the list, which can be dismissed. */
@@ -185,10 +198,35 @@ export default function FileDetail({
   const { file, plan, findings } = result
   const [copied, setCopied] = useState(false)
   const [editingMetadata, setEditingMetadata] = useState(false)
+  const [openingMetadata, setOpeningMetadata] = useState(false)
   const [workingOnSubtitles, setWorkingOnSubtitles] = useState(false)
   /** Subtitle tracks with something running on them, by stream index. */
   const [busyTracks, setBusyTracks] = useState<Set<number>>(new Set())
   const [trackNote, setTrackNote] = useState<{ text: string; bad?: boolean }>()
+
+  /**
+   * Read the file, then open the editor on what it actually says.
+   *
+   * A failed re-read is not a reason to refuse to open: the screen still
+   * works against the row it has, which is what it always used to do. The
+   * probe is an improvement on the starting point, not a precondition for
+   * having one.
+   */
+  async function openMetadata(): Promise<void> {
+    if (!onRefresh) {
+      setEditingMetadata(true)
+      return
+    }
+    setOpeningMetadata(true)
+    try {
+      await onRefresh(file.path)
+    } catch {
+      // Reported by the refresh itself, into the row's own errors.
+    } finally {
+      setOpeningMetadata(false)
+    }
+    setEditingMetadata(true)
+  }
 
   /**
    * Run one thing against one subtitle track.
@@ -295,9 +333,10 @@ export default function FileDetail({
         {onApplyMetadata && settings ? (
           <button
             className="icon-button"
-            onClick={() => setEditingMetadata(true)}
+            onClick={() => void openMetadata()}
+            disabled={openingMetadata}
             aria-label="Edit the metadata"
-            data-label="Edit metadata"
+            data-label={openingMetadata ? 'Reading the file…' : 'Edit metadata'}
           >
             <PencilIcon />
           </button>

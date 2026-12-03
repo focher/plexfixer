@@ -29,6 +29,7 @@ import { analyzeFile } from '@shared/plex/analyze.js'
 import { isImageSubtitle } from '@shared/plex/rules.js'
 import { DEFAULT_SETTINGS } from '@shared/defaults.js'
 import { adviseCopyBack, copyBackWidth } from '@shared/plex/copy-back.js'
+import type { IntakeItem } from '@shared/intake/types.js'
 import type {
   AboutInfo,
   Job,
@@ -205,6 +206,112 @@ function library(settings: AppSettings): AnalysisResult[] {
  */
 /** The waiting repairs' order, which the harness's own reordering mutates. */
 const waitingOrder: string[] = ['preview-queued', 'preview-queued-2', 'preview-queued-3']
+
+/** A fixed set of arrivals: one placed, one held, one still working. */
+function arrivals(): IntakeItem[] {
+  const now = Date.now()
+  const note = (text: string, back: number): IntakeItem['log'][number] => ({
+    at: now - back,
+    level: 'info',
+    text
+  })
+
+  return [
+    {
+      id: 'intake-held',
+      sourcePath: '/downloads/complete/Heat.1995.1080p.BluRay.DTS.x264-GROUP/heat.1995.mkv',
+      fileName: 'heat.1995.mkv',
+      watchRoot: '/downloads/complete',
+      stage: 'held',
+      since: now - 1000 * 60 * 14,
+      note: 'No universally compatible audio track — the rules still want work done on it.',
+      match: {
+        provider: 'radarr',
+        id: '412',
+        kind: 'movie',
+        title: 'Heat',
+        year: '1995',
+        pathMatch: true
+      },
+      writtenTo: '/library/Movies/.videofilefixer-hold/Heat (1995).m4v',
+      heldFor: [
+        'No universally compatible audio track — every audio track in this file is DTS, which many clients will not decode.',
+        'The rules still want a remux plus an added AAC track done to it. The conversion did not leave it in a state the library would accept.'
+      ],
+      log: [
+        note('Found in /downloads/complete', 1000 * 60 * 20),
+        note('Radarr reports “Heat 1995 1080p BluRay DTS x264-GROUP” as downloaded.', 1000 * 60 * 19),
+        note('Identified as Heat (1995).', 1000 * 60 * 18),
+        note('Queued: stream copy into an m4v', 1000 * 60 * 17),
+        note('Converted; reading it back.', 1000 * 60 * 15),
+        note('Held: the rules still want work done on it.', 1000 * 60 * 14)
+      ]
+    },
+    {
+      id: 'intake-done',
+      sourcePath: '/downloads/complete/Severance.S01E01.1080p.WEB-DL/severance.s01e01.mkv',
+      fileName: 'severance.s01e01.mkv',
+      watchRoot: '/downloads/complete',
+      stage: 'done',
+      since: now - 1000 * 60 * 6,
+      note: 'Placed as Severance - S1E1 - Good News About Hell.m4v.',
+      match: {
+        provider: 'sonarr',
+        id: '88',
+        kind: 'tv',
+        title: 'Severance',
+        year: '2022',
+        episodeTitle: 'Good News About Hell',
+        season: 1,
+        episode: 1,
+        pathMatch: true
+      },
+      writtenTo: '/library/TV Shows/Severance (2022)/Season 01/Severance - S1E1 - Good News About Hell.m4v',
+      log: [
+        note('Found in /downloads/complete', 1000 * 60 * 12),
+        note('Sonarr reports “Severance S01E01 1080p WEB-DL” as downloaded.', 1000 * 60 * 11),
+        note('Identified as Severance S1E1 — Good News About Hell.', 1000 * 60 * 11),
+        note('Queued: stream copy into an m4v', 1000 * 60 * 10),
+        note('Converted; reading it back.', 1000 * 60 * 7),
+        note('It passes; putting it in the library.', 1000 * 60 * 6),
+        note('Placed as Severance - S1E1 - Good News About Hell.m4v.', 1000 * 60 * 6)
+      ]
+    },
+    {
+      id: 'intake-working',
+      sourcePath: '/downloads/complete/Arrival.2016.2160p.UHD.BluRay/arrival.2016.mkv',
+      fileName: 'arrival.2016.mkv',
+      watchRoot: '/downloads/complete',
+      stage: 'converting',
+      since: now - 1000 * 95,
+      note: 'Queued: stream copy into an m4v',
+      match: {
+        provider: 'radarr',
+        id: '7',
+        kind: 'movie',
+        title: 'Arrival',
+        year: '2016',
+        pathMatch: true
+      },
+      log: [
+        note('Found in /downloads/complete', 1000 * 150),
+        note('Radarr reports “Arrival 2016 2160p UHD BluRay” as downloaded.', 1000 * 140),
+        note('Identified as Arrival (2016).', 1000 * 120),
+        note('Queued: stream copy into an m4v', 1000 * 95)
+      ]
+    },
+    {
+      id: 'intake-waiting',
+      sourcePath: '/downloads/incomplete/Dune.Part.Two.2024.2160p/dune.part.two.mkv',
+      fileName: 'dune.part.two.mkv',
+      watchRoot: '/downloads/complete',
+      stage: 'waiting',
+      since: now - 1000 * 40,
+      note: 'Radarr is still downloading “Dune Part Two 2024 2160p”.',
+      log: [note('Found in /downloads/complete', 1000 * 45)]
+    }
+  ]
+}
 
 function queue(): Job[] {
   const now = Date.now()
@@ -476,7 +583,18 @@ export function installPreviewBridge(): void {
         return scanId
       },
       cancel: async (): Promise<void> => undefined,
-      rescanFile: async (path: string) => library(settings).find((entry) => entry.file.path === path),
+      /*
+       * Answered in the shape the real bridge answers in — `{ result }`,
+       * `{ missing }` or `{ error }` — not with the result on its own. The
+       * harness used to hand back the bare analysis, which matches none of
+       * the three branches the window tests for, so every re-read quietly did
+       * nothing: the metadata screen, which now re-reads the file before it
+       * opens, had nothing to show for it here.
+       */
+      rescanFile: async (path: string) => {
+        const found = library(settings).find((entry) => entry.file.path === path)
+        return found ? { result: { ...found, scannedAt: Date.now() } } : { missing: true }
+      },
       onProgress: (listener: (event: unknown) => void) => {
         progressListeners.add(listener)
         return () => progressListeners.delete(listener)
@@ -486,6 +604,28 @@ export function installPreviewBridge(): void {
         return () => completeListeners.delete(listener)
       }
     },
+    /**
+     * Arrivals, as a fixed scene rather than a running watcher.
+     *
+     * Three rows covering the three endings worth looking at — one placed, one
+     * held with its reasons, one still converting — because the whole point of
+     * this screen is what it says after the fact, and a harness that showed an
+     * empty list would review none of it.
+     */
+    intake: {
+      sync: async (): Promise<boolean> => true,
+      list: async (): Promise<IntakeItem[]> => arrivals(),
+      poll: async (): Promise<void> => undefined,
+      release: async (): Promise<void> => undefined,
+      retry: async (): Promise<void> => undefined,
+      discard: async (): Promise<void> => undefined,
+      clearSettled: async (): Promise<void> => undefined,
+      onUpdate: (listener: (items: IntakeItem[]) => void) => {
+        setTimeout(() => listener(arrivals()), 60)
+        return () => undefined
+      }
+    },
+
     jobs: {
       enqueue: async (): Promise<void> => undefined,
       /** The sample queue arrives the way real ones do: one update per job. */

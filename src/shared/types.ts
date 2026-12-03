@@ -442,6 +442,19 @@ export interface RepairPlan {
   requiresTranscode: boolean
   /** Rough note about cost, e.g. "stream copy" / "GPU video re-encode". */
   costNote: string
+  /**
+   * What somebody asked for by hand, when this plan is an instruction rather
+   * than an opinion about the file.
+   *
+   * Set whether or not the file turns out to need any of it, and that is the
+   * point: a plan built from an instruction can come out empty because the
+   * file already says what was asked, which is a completely different event
+   * from a file having nothing wrong with it. The row the edit was typed
+   * against is as old as the last scan, and the job re-reads the file — so
+   * "I set it and nothing happened" is usually "it already said so", and
+   * without this the queue reported that as "Already Plex-ready".
+   */
+  askedFor?: string[]
 }
 
 export type FileVerdict =
@@ -841,6 +854,65 @@ export interface AppSettings {
    * list and is shown as broken rather than being dropped.
    */
   userModules: { id: string; script: string }[]
+
+  /* ---------------------------------------------------------------- *
+   * Watch folders
+   *
+   * The one part of this app that acts without being asked. Everything else
+   * waits for a scan and a click; this watches a folder a download client
+   * writes into and carries what lands there all the way into the library.
+   * It runs only while the app is open, which is worth knowing before relying
+   * on it: there is no background service, and nothing is queued for later.
+   * ---------------------------------------------------------------- */
+
+  /** Nothing is watched, taken or written until this is on. */
+  intakeEnabled: boolean
+  /** The folders a download client writes into. */
+  intakeWatchFolders: string[]
+  /** Where finished films go. Empty means films are held rather than placed. */
+  intakeMoviesRoot: string
+  /** Where finished episodes go. */
+  intakeSeriesRoot: string
+  /**
+   * Where a file that does not comply is parked.
+   *
+   * Empty puts it in a `.videofilefixer-hold` folder under the root it would
+   * have gone to, which is on the right volume and so costs a rename rather
+   * than a copy of the film.
+   */
+  intakeHoldFolder: string
+  /** How often the watch folders and the download queues are read. */
+  intakePollSeconds: number
+  /**
+   * How long a file nobody has vouched for must hold still before it counts
+   * as finished.
+   *
+   * Only ever consulted for a file Radarr and Sonarr have not claimed: their
+   * word is a statement and this is a guess, so the guess is not added on top
+   * of the statement.
+   */
+  intakeQuietSeconds: number
+  /** Take files no download queue has heard of, once they have settled. */
+  intakeTakeUnclaimed: boolean
+  /**
+   * What the conversion is allowed to do.
+   *
+   * `safe-remux` by default, so an arrival that would need its video
+   * re-encoded is held and said so rather than quietly costing two hours of
+   * GPU time per file at three in the morning.
+   */
+  intakeMode: RepairMode
+  /**
+   * How placed files are named.
+   *
+   * Separate from the repair templates, which default to empty — "do not
+   * rename anything" is the right default for a library somebody already
+   * organised, and the wrong one for a file arriving as
+   * `the.movie.2019.1080p.x264-GROUP`. Naming is half of what an intake is
+   * for, so these ship filled in.
+   */
+  intakeMovieTemplate: string
+  intakeEpisodeTemplate: string
 }
 
 /**

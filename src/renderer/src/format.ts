@@ -32,3 +32,19 @@ export function parentDirectory(path: string): string {
 
 export { formatAgo } from '@shared/time.js'
 export { formatAudioCodec, formatBytes, formatVideoCodec } from '@shared/display.js'
+
+/**
+ * How long ago something happened, in the shortest honest form.
+ *
+ * Seconds up to a minute, then minutes, then hours — nobody watching a file
+ * being converted wants "0h 3m 12s", and nobody coming back the next morning
+ * wants "41,312s".
+ */
+export function formatAge(since: number, now = Date.now()): string {
+  const seconds = Math.max(0, Math.round((now - since) / 1000))
+  if (seconds < 60) return `${seconds}s`
+  const minutes = Math.floor(seconds / 60)
+  if (minutes < 60) return `${minutes}m`
+  const hours = Math.floor(minutes / 60)
+  return hours < 48 ? `${hours}h` : `${Math.floor(hours / 24)}d`
+}

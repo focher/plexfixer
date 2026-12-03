@@ -2447,6 +2447,35 @@ function nothingToDo(result: AnalysisResult): {
   detail?: string
   outcome: JobOutcome
 } {
+  /*
+   * An instruction that turned out to be already true.
+   *
+   * This is not "the file is fine", and saying so was actively misleading:
+   * somebody sets a video track to English, the queue answers "Already
+   * Plex-ready", and the only sane reading of that is that the app lost the
+   * edit. What actually happened is that the row the edit was typed against
+   * was as old as the last scan, the job read the file again on its way in,
+   * and the file already said English. That is worth saying in those words.
+   */
+  const askedFor = result.plan.askedFor
+  if (askedFor && askedFor.length > 0) {
+    const one = askedFor.length === 1
+    return {
+      outcome: 'already-right',
+      message: one
+        ? 'Nothing to write — the file already says what you asked for'
+        : 'Nothing to write — the file already says all of it',
+      text: 'the file already says what was asked',
+      detail:
+        `You asked for:\n${askedFor.map((line) => `  • ${line}`).join('\n')}\n\n` +
+        'The file was read again on its way into the queue and it already says ' +
+        (one ? 'so' : 'all of that') +
+        ', so nothing was written and the file was not touched. The list has been corrected to match what ' +
+        'the file actually holds — it was showing what the last scan found, which is what the edit was ' +
+        'typed against.'
+    }
+  }
+
   const blocking = blockingFindings(result)
   if (blocking.length > 0) {
     const lead = blocking[0]

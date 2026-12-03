@@ -22,6 +22,11 @@ import FileDetail from './components/FileDetail.js'
 import { FilterMenu, HidePassed, SearchBox } from './components/LibraryControls.js'
 import MenuButton from './components/MenuButton.js'
 import BulkMetadataDialog from './components/BulkMetadataDialog.js'
+import BulkTracksDialog from './components/BulkTracksDialog.js'
+import IntakePanel from './components/IntakePanel.js'
+import type { IntakeItem } from '@shared/intake/types.js'
+import { ACTIVE_STAGES } from '@shared/intake/types.js'
+import type { SettingsSectionId } from '@shared/settings-sections.js'
 import RepairDialog from './components/RepairDialog.js'
 import { summarizeRepair, type RepairSummary } from '@shared/bulk.js'
 import { looksLikeEpisode } from '@shared/plex/naming.js'
@@ -70,7 +75,7 @@ import {
   type LibraryEntry
 } from './library.js'
 
-type Tab = 'library' | 'jobs' | 'settings'
+type Tab = 'library' | 'jobs' | 'intake' | 'settings'
 
 /**
  * Analysis per stored entry, recomputed only when the entry or the settings
@@ -153,6 +158,12 @@ export default function App(): React.JSX.Element {
   outputOverridesRef.current = outputOverrides
   // The paths a bulk metadata lookup is open for; undefined when it is not.
   const [lookingUp, setLookingUp] = useState<string[] | undefined>()
+  /** Paths the bulk track editor is open over, if it is open. */
+  const [editingTracks, setEditingTracks] = useState<string[] | undefined>()
+  /** What the watch folders have picked up, newest first. */
+  const [intake, setIntake] = useState<IntakeItem[]>([])
+  /** A section Settings is being sent to, when something sent it there. */
+  const [settingsSection, setSettingsSection] = useState<SettingsSectionId>()
   const [facets, setFacets] = useState<Set<ResultFacet>>(new Set())
   const [codecs, setCodecs] = useState<CodecFilter>(emptyCodecFilter)
   const [status, setStatus] = useState<FileStatus>()
@@ -303,6 +314,22 @@ export default function App(): React.JSX.Element {
       setScanning(false)
       setScanProgress(undefined)
     })
+    /*
+     * Watch folders report their own list rather than being polled for it.
+     *
+     * `sync` is what actually starts or stops the watcher: it reads the
+     * setting and acts on it, so this is both the subscription and the switch
+     * being thrown for the first time when the window opens.
+     */
+    const offIntake = window.videofilefixer.intake.onUpdate((items) => setIntake(items))
+    void window.videofilefixer.intake
+      .sync()
+      .catch((error: unknown) => console.warn('Could not start watching folders', error))
+    void window.videofilefixer.intake
+      .list()
+      .then((items) => setIntake(items))
+      .catch(() => undefined)
+
     const offJob = window.videofilefixer.jobs.onUpdate((job) => {
       setJobs((previous) => {
         const index = previous.findIndex((entry) => entry.id === job.id)
@@ -318,6 +345,7 @@ export default function App(): React.JSX.Element {
       offProgress()
       offComplete()
       offJob()
+      offIntake()
     }
   }, [])
 
@@ -797,7 +825,18 @@ export default function App(): React.JSX.Element {
   const applyMetadata = useCallback(async (path: string, edits: MetadataEdit, onlyThis = false) => {
     const entry = libraryRef.current.get(path)
     if (!entry) return
-    setTab('jobs')
+    /*
+     * An edit saved on its own does not move you to the queue.
+     *
+     * A repair is worth watching: it runs for minutes and there is a Cancel
+     * all within reach. Writing a language tag is two bytes and a fraction of
+     * a second, and being thrown to a different tab for it — where the job has
+     * usually finished before the tab has finished rendering — reads as the
+     * app having gone somewhere rather than having done something. The row
+     * you were looking at carries the job's own badge and re-reads itself when
+     * it is done, which is where the answer belongs.
+     */
+    if (!onlyThis) setTab('jobs')
     const queued = await window.videofilefixer.jobs.enqueue(
       [{ file: entry.file, scanRoot: entry.scanRoot, edits, editsOnly: onlyThis }],
       'safe-remux'
@@ -826,16 +865,30 @@ export default function App(): React.JSX.Element {
     [refreshFile]
   )
 
-  /** The same thing for a whole selection, queued in one go. */
-  const applyMetadataMany = useCallback(async (edits: { path: string; edit: MetadataEdit }[]) => {
-    const items = edits.flatMap(({ path, edit }) => {
-      const entry = libraryRef.current.get(path)
-      return entry ? [{ file: entry.file, scanRoot: entry.scanRoot, edits: edit }] : []
-    })
-    if (items.length === 0) return
-    setTab('jobs')
-    absorbProbes(await window.videofilefixer.jobs.enqueue(items, 'safe-remux'))
-  }, [absorbProbes])
+  /**
+   * The same thing for a whole selection, queued in one go.
+   *
+   * `onlyThis` has the same meaning it has for one file and matters more here:
+   * a video language set across four hundred films is four hundred two-byte
+   * header writes, where folding each one into a full repair would be four
+   * hundred remuxes of a library.
+   */
+  const applyMetadataMany = useCallback(
+    async (edits: { path: string; edit: MetadataEdit }[], onlyThis = false) => {
+      const items = edits.flatMap(({ path, edit }) => {
+        const entry = libraryRef.current.get(path)
+        return entry ? [{ file: entry.file, scanRoot: entry.scanRoot, edits: edit, editsOnly: onlyThis }] : []
+      })
+      if (items.length === 0) return
+      // A batch is worth watching however cheap each one is: there are
+      // hundreds of them, and Cancel all is on that tab.
+      setTab('jobs')
+      const queued = await window.videofilefixer.jobs.enqueue(items, 'safe-remux')
+      absorbProbes(queued)
+      if (onlyThis) for (const job of queued) rescanAfterRef.current.add(job.id)
+    },
+    [absorbProbes]
+  )
 
   /* --- drag and drop ---------------------------------------------------- */
 
@@ -892,6 +945,12 @@ export default function App(): React.JSX.Element {
   }, [library, settings])
 
   const counts = useMemo(() => countStatuses(results), [results])
+
+  /** Arrivals still moving, which is what the tab badge counts. */
+  const intakeBusy = useMemo(
+    () => intake.filter((item) => (ACTIVE_STAGES as readonly string[]).includes(item.stage)).length,
+    [intake]
+  )
 
   // The folders the library was built from, for the folder-level suggestion.
   const libraryRoots = useMemo(() => refreshRoots(library.values()), [library])
@@ -1013,6 +1072,9 @@ export default function App(): React.JSX.Element {
           <button aria-selected={tab === 'jobs'} onClick={() => setTab('jobs')}>
             Queue{jobs.filter((job) => job.state === 'running' || job.state === 'queued').length > 0 ? ` (${jobs.filter((job) => job.state === 'running' || job.state === 'queued').length})` : ''}
           </button>
+          <button aria-selected={tab === 'intake'} onClick={() => setTab('intake')}>
+            Arrivals{intakeBusy > 0 ? ` (${intakeBusy})` : ''}
+          </button>
           <button aria-selected={tab === 'settings'} onClick={() => setTab('settings')}>
             Settings
           </button>
@@ -1087,6 +1149,12 @@ export default function App(): React.JSX.Element {
                       label: 'Force transcode',
                       hint: 'Fix everything, re-encoding video only where a remux cannot',
                       onSelect: () => void repair(selectedPaths, 'force-transcode')
+                    },
+                    {
+                      key: 'tracks',
+                      label: 'Edit tracks…',
+                      hint: 'Set one thing — the video track\u2019s language — across every selected file, after seeing which of them it changes',
+                      onSelect: () => setEditingTracks(selectedPaths)
                     },
                     {
                       key: 'metadata',
@@ -1405,6 +1473,7 @@ export default function App(): React.JSX.Element {
                     environment={environment}
                     appVersion={about?.version}
                     onApplyMetadata={(path, edits, onlyThis) => void applyMetadata(path, edits, onlyThis)}
+                    onRefresh={refreshFile}
                     onSubtitleWritten={(path) => void refreshFile(path)}
                     onClose={() => setOpenPath(undefined)}
                     outputOverride={outputOverrides[openResult.file.path]}
@@ -1483,10 +1552,29 @@ export default function App(): React.JSX.Element {
           />
         ) : null}
 
+        {tab === 'intake' && settings ? (
+          <IntakePanel
+            items={intake}
+            enabled={settings.intakeEnabled}
+            watching={settings.intakeWatchFolders}
+            onPoll={() => void window.videofilefixer.intake.poll()}
+            onRelease={(id) => void window.videofilefixer.intake.release(id)}
+            onRetry={(id) => void window.videofilefixer.intake.retry(id)}
+            onDiscard={(id) => void window.videofilefixer.intake.discard(id)}
+            onClearSettled={() => void window.videofilefixer.intake.clearSettled()}
+            onReveal={(path) => void window.videofilefixer.shell.reveal(path)}
+            onOpenSettings={() => {
+              setSettingsSection('watch')
+              setTab('settings')
+            }}
+          />
+        ) : null}
+
         {tab === 'settings' ? (
           <SettingsPanel
             settings={settings}
             environment={environment}
+            openSection={settingsSection}
             overrides={overrides}
             onDetectModels={async () => {
               // The same call the subtitle screen makes, against whatever
@@ -1535,6 +1623,17 @@ export default function App(): React.JSX.Element {
               void (async () => {
                 setSettings(await window.videofilefixer.settings.reset())
                 setEnvironment(await window.videofilefixer.environment.refresh())
+              })()
+            }}
+            onAddWatchFolder={() => {
+              void (async () => {
+                const directory = await window.videofilefixer.dialog.pickDirectory()
+                if (!directory) return
+                // A folder already on the list is not added twice; a second
+                // copy of it would find every file in it twice as well.
+                const already = settings.intakeWatchFolders
+                if (already.includes(directory)) return
+                await updateSettings({ intakeWatchFolders: [...already, directory] })
               })()
             }}
             onPickDirectory={(field) => {
@@ -1612,6 +1711,22 @@ export default function App(): React.JSX.Element {
           onApply={(edits) => {
             setLookingUp(undefined)
             void applyMetadataMany(edits)
+          }}
+        />
+      ) : null}
+
+      {editingTracks ? (
+        <BulkTracksDialog
+          files={editingTracks.flatMap((path) => {
+            const entry = library.get(path)
+            return entry ? [entry.file] : []
+          })}
+          onClose={() => setEditingTracks(undefined)}
+          onApply={(edits) => {
+            setEditingTracks(undefined)
+            // On its own: these are header writes, and folding each one into
+            // a full repair would remux the library to change a tag.
+            void applyMetadataMany(edits, true)
           }}
         />
       ) : null}

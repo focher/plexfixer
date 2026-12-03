@@ -167,3 +167,70 @@ describe('what it will cost, said before it is run', () => {
     expect(writeCost(alone, inPlace)).toBe('Nothing to write.')
   })
 })
+
+/**
+ * What was asked for, as against what there turned out to be to do.
+ *
+ * A plan built from an instruction can come out empty because the file
+ * already says what was asked — which is a different event from a file having
+ * nothing wrong with it, and the only one of the two that explains "I set it
+ * and nothing happened". The row the edit was typed against is as old as the
+ * last scan; the job re-reads the file.
+ */
+describe('what the edit asked for', () => {
+  const inPlace: AppSettings = { ...DEFAULT_SETTINGS, outputPlacement: 'in-place' }
+
+  it('records a language even when the file already says it', () => {
+    const file = mp4([video({ language: 'eng' }), mainAudio({ index: 1, language: 'eng' })])
+    const alone = analyzeEditOnly(file, inPlace, { tracks: { 0: { language: 'eng' } } })
+    expect(alone.plan.strategy).toBe('none')
+    expect(alone.plan.askedFor).toEqual(['track 0 (video) to be English'])
+  })
+
+  it('records it in the language\'s own name, not its code', () => {
+    const file = mp4([video({ language: 'eng' }), mainAudio({ index: 1 })])
+    const alone = analyzeEditOnly(file, inPlace, { tracks: { 0: { language: 'fra' } } })
+    expect(alone.plan.askedFor).toEqual(['track 0 (video) to be French'])
+  })
+
+  it('records every kind of thing an edit can ask for', () => {
+    const file = mp4([
+      video({ language: 'eng' }),
+      mainAudio({ index: 1, language: 'eng' }),
+      subtitle({ index: 2, language: 'eng' })
+    ])
+    const alone = analyzeEditOnly(file, inPlace, {
+      tags: { title: 'Dune' },
+      tracks: {
+        1: { default: true, title: 'Commentary' },
+        2: { forced: false }
+      }
+    })
+    expect(alone.plan.askedFor).toEqual([
+      'track 1 (audio) to be named “Commentary”',
+      'track 1 (audio) to play by default',
+      'track 2 (subtitle) not to be forced',
+      'Title to be “Dune”'
+    ])
+  })
+
+  it('says a track is to be taken out, and nothing else about it', () => {
+    const file = mp4([video({ language: 'eng' }), mainAudio({ index: 1 }), subtitle({ index: 2 })])
+    const alone = analyzeEditOnly(file, inPlace, { tracks: { 2: { remove: true, language: 'spa' } } })
+    expect(alone.plan.askedFor).toEqual(['track 2 (subtitle) to be taken out of the file'])
+  })
+
+  it('ignores a track the file does not have', () => {
+    const file = mp4([video({ language: 'eng' }), mainAudio({ index: 1 })])
+    const alone = analyzeEditOnly(file, inPlace, { tracks: { 9: { language: 'spa' } } })
+    expect(alone.plan.askedFor).toEqual([])
+  })
+
+  /* It is filled in whether or not there is work, so nothing has to guess. */
+  it('records it just the same when there is something to write', () => {
+    const file = mp4([video({ language: 'eng' }), mainAudio({ index: 1 })])
+    const alone = analyzeEditOnly(file, inPlace, { tracks: { 0: { language: 'jpn' } } })
+    expect(alone.plan.strategy).toBe('remux')
+    expect(alone.plan.askedFor).toEqual(['track 0 (video) to be Japanese'])
+  })
+})

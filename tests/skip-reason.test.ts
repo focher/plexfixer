@@ -11,6 +11,7 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_SETTINGS } from '../src/shared/defaults.js'
 import { analyzeFile } from '../src/shared/plex/analyze.js'
+import { analyzeEditOnly } from '@shared/plex/edit-only.js'
 import { RepairRunner } from '@shared/plex/runner.js'
 import { buildJobReport } from '@shared/report.js'
 import { localHost } from './node-host.js'
@@ -158,5 +159,50 @@ describe('the analysis a report is written from', () => {
     const detail = job.log.at(-1)?.detail ?? ''
     expect(detail).toMatch(/1 note was recorded/)
     expect(detail).not.toMatch(/note were/)
+  })
+})
+
+/**
+ * An instruction that turned out to be already true.
+ *
+ * "Already Plex-ready — nothing to change" was said to a hand edit as well,
+ * which is the worst possible answer to it: somebody sets a video track to
+ * English, the queue says the file is fine, and the only sane reading is that
+ * the app lost the edit. What had happened is that the row the edit was typed
+ * against was as old as the last scan and the file already said English.
+ */
+describe('a hand edit with nothing left to write', () => {
+  const alreadyEnglish = mp4(
+    [video({ language: 'eng' }), mainAudio({ index: 1, codec: 'aac', language: 'eng' })],
+    { faststart: true }
+  )
+
+  it('says the file already says it, not that the file is fine', () => {
+    const result = analyzeEditOnly(alreadyEnglish, DEFAULT_SETTINGS, { tracks: { 0: { language: 'eng' } } })
+    const job = skippedJob(result)
+    expect(job.message).toBe('Nothing to write — the file already says what you asked for')
+    expect(job.message).not.toContain('Plex-ready')
+  })
+
+  it('names what was asked for, so the reason is checkable', () => {
+    const result = analyzeEditOnly(alreadyEnglish, DEFAULT_SETTINGS, { tracks: { 0: { language: 'eng' } } })
+    const detail = skippedJob(result).log.at(-1)?.detail ?? ''
+    expect(detail).toContain('track 0 (video) to be English')
+    expect(detail).toContain('read again on its way into the queue')
+  })
+
+  it('counts more than one, so the message is not a lie about the plural', () => {
+    const result = analyzeEditOnly(alreadyEnglish, DEFAULT_SETTINGS, {
+      tracks: { 0: { language: 'eng' }, 1: { language: 'eng' } }
+    })
+    expect(skippedJob(result).message).toBe('Nothing to write — the file already says all of it')
+  })
+
+  /*
+   * The ordinary case must not be dragged into this one. A file with no edit
+   * behind it has no `askedFor`, and still gets the answer it always got.
+   */
+  it('leaves a file nobody asked anything of alone', () => {
+    expect(skipMessage(clean)).toBe('Already Plex-ready — nothing to change')
   })
 })

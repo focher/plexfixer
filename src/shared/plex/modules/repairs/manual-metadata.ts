@@ -14,7 +14,7 @@
 
 import type { RepairModule } from '../framework.js'
 import type { MediaStream, TrackPlanChange } from '../../../types.js'
-import { cleanTags, type TrackEdit } from '../../metadata.js'
+import { cleanTags, tagsOf, type TrackEdit } from '../../metadata.js'
 
 /** The person's answer where they gave one, the rule's where they did not. */
 function merge(change: TrackPlanChange, edit: TrackEdit): TrackPlanChange {
@@ -72,7 +72,22 @@ export const manualMetadata: RepairModule = {
   run({ file, edits }) {
     if (!edits) return {}
 
-    const tags = cleanTags(edits.tags)
+    /*
+     * Only the tags that would actually change something.
+     *
+     * Typing a title and then typing it back is not a repair, and neither is
+     * a lookup writing the title a file already carries — which is the common
+     * case the moment anything re-reads a file it has already tagged. Without
+     * this, every such file is rewritten from end to end to set two fields to
+     * what they already hold. `analyzeEditOnly` has always compared first;
+     * this is the same comparison, in the path that folds an edit into a
+     * whole repair.
+     */
+    const current = tagsOf(file)
+    const tags: Record<string, string> = {}
+    for (const [key, value] of Object.entries(cleanTags(edits.tags))) {
+      if ((current[key] ?? '') !== value) tags[key] = value
+    }
     const overrides = new Map<number, TrackEdit>()
     const removing = new Set<number>()
     for (const [index, edit] of Object.entries(edits.tracks ?? {})) {

@@ -85,3 +85,43 @@ describe('the metadata rule', () => {
     expect(codes(file({ TITLE: 'Heat', DATE: '1995' }))).not.toContain('metadata-missing')
   })
 })
+
+/**
+ * A tag the file already carries is not a repair.
+ *
+ * This matters most where nobody is watching: an arrival from a watch folder
+ * is tagged from what Radarr said it is, and anything that re-reads a file it
+ * has already tagged hands the same values back. Writing them again rewrites
+ * the file from end to end to set two fields to what they already hold.
+ */
+describe('tags that would change nothing', () => {
+  it('leaves out a tag the file already says', () => {
+    const file = mp4([video({ language: 'eng' }), mainAudio({ index: 1, language: 'eng' })], {
+      tags: { title: 'Dune', date: '2021-09-15' }
+    })
+    const result = analyzeFile(file, DEFAULT_SETTINGS, { tags: { title: 'Dune', date: '2021-09-15' } })
+    expect(result.plan.metadataTags).toBeUndefined()
+    expect(result.plan.strategy).toBe('none')
+  })
+
+  it('keeps the one that differs and drops the one that does not', () => {
+    const file = mp4([video({ language: 'eng' }), mainAudio({ index: 1, language: 'eng' })], {
+      tags: { title: 'Dune', date: '2021-09-15' }
+    })
+    const result = analyzeFile(file, DEFAULT_SETTINGS, {
+      tags: { title: 'Dune', date: '2021-10-22' }
+    })
+    expect(result.plan.metadataTags).toEqual({ date: '2021-10-22' })
+  })
+
+  /* A padded number and a bare one are the same season, not a change. */
+  it('does not read 01 and 1 as different seasons', () => {
+    const file = mp4([video({ language: 'eng' }), mainAudio({ index: 1, language: 'eng' })], {
+      tags: { show: 'Barry', season_number: '01', episode_id: '08' }
+    })
+    const result = analyzeFile(file, DEFAULT_SETTINGS, {
+      tags: { show: 'Barry', season_number: '1', episode_id: '8' }
+    })
+    expect(result.plan.metadataTags).toBeUndefined()
+  })
+})

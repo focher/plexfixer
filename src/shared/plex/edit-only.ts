@@ -25,8 +25,8 @@
  */
 
 import type { AnalysisResult, AppSettings, MediaFile, RepairPlan, TrackPlanChange } from '../types.js'
-import { normalizeLanguage } from '../languages.js'
-import { cleanTags, tagsOf, type MetadataEdit } from './metadata.js'
+import { languageName, normalizeLanguage } from '../languages.js'
+import { EDITABLE_TAGS, cleanTags, tagsOf, type MetadataEdit } from './metadata.js'
 import { resolvePrimaryLanguage } from './tracks.js'
 import { REFUSAL_REASON, inPlaceVerdict } from './inplace.js'
 import { isMp4Container, isTagEditOnly } from './mp4-tags.js'
@@ -80,6 +80,48 @@ function changesFor(file: MediaFile, edits: MetadataEdit): TrackPlanChange[] {
   }
 
   return changes
+}
+
+/**
+ * Everything the edit names, whether or not the file disagrees with it.
+ *
+ * `changesFor` answers "what is there to write"; this answers "what were you
+ * asked for", which is the question worth having when the first one comes
+ * back empty. The two are deliberately separate: an edit that changes nothing
+ * is not an edit that said nothing, and telling the two apart is the whole
+ * difference between "already Plex-ready" and "it already says English".
+ */
+function asked(file: MediaFile, edits: MetadataEdit): string[] {
+  const lines: string[] = []
+
+  for (const [key, edit] of Object.entries(edits.tracks ?? {})) {
+    const index = Number(key)
+    const stream = file.streams.find((one) => one.index === index)
+    if (!stream) continue
+    const track = `track ${index} (${stream.kind})`
+
+    if (edit.remove) {
+      lines.push(`${track} to be taken out of the file`)
+      continue
+    }
+    if (edit.language !== undefined) lines.push(`${track} to be ${languageName(edit.language)}`)
+    if (edit.title !== undefined) {
+      lines.push(edit.title === '' ? `${track} to have no name` : `${track} to be named “${edit.title}”`)
+    }
+    if (edit.default !== undefined) {
+      lines.push(`${track} ${edit.default ? 'to play by default' : 'not to play by default'}`)
+    }
+    if (edit.forced !== undefined) {
+      lines.push(`${track} ${edit.forced ? 'to be forced' : 'not to be forced'}`)
+    }
+  }
+
+  for (const [key, value] of Object.entries(cleanTags(edits.tags))) {
+    const label = EDITABLE_TAGS.find((tag) => tag.key === key)?.label ?? key
+    lines.push(`${label} to be “${value}”`)
+  }
+
+  return lines
 }
 
 /** The file-level tags that would actually change something. */
@@ -144,6 +186,9 @@ export function analyzeEditOnly(file: MediaFile, settings: AppSettings, edits: M
     metadataTags: wroteTags ? metadataTags : undefined,
     unresolved: [],
     requiresTranscode: false,
+    // Recorded even when there is work to do: nothing reads it then, and a
+    // field that is only sometimes filled in is a field nobody trusts.
+    askedFor: asked(file, edits),
     costNote: !asks
       ? 'Nothing to do'
       : removed > 0

@@ -34,6 +34,59 @@ export interface ReleaseNote {
 /** Newest first. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '0.5.3',
+    headline:
+      'A watch folder takes what your download client finishes, converts it, names it and files it away \u2014 and holds anything that does not pass. One thing can be changed across a whole selection at once.',
+    changes: [
+      {
+        title: 'Watch folders',
+        body:
+          'Name a folder your download client writes into, and what lands there is carried all the way into '
+          + 'your library: converted to an m4v, tagged from what Radarr or Sonarr says it is, named by a '
+          + 'pattern and filed where Plex expects it \u2014 a folder per film, a season folder per episode. '
+          + 'Radarr and Sonarr are asked whether a download has actually finished rather than it being '
+          + 'guessed at from the file; anything they have not heard of waits until it stops changing. '
+          + 'Nothing in a watched folder is moved, renamed or deleted \u2014 it is only read, so a torrent '
+          + 'goes on seeding. It runs while the app is open, and there is a new Arrivals tab showing what '
+          + 'each file is doing and what was decided about it.'
+      },
+      {
+        title: 'Anything that does not pass is held, not filed',
+        body:
+          'A converted file is read back and the same rules the library uses are asked about it. One that '
+          + 'still has something wrong goes to a hold folder instead of your library, with the findings '
+          + 'attached and a button to place it anyway. A file nothing could identify, or whose name could '
+          + 'not be worked out, is held too \u2014 a film filed as '
+          + '\u201cthe.movie.2019.1080p.x264-GROUP\u201d costs more to find later than one sitting in hold.'
+      },
+      {
+        title: 'One change, across a whole selection',
+        body:
+          'Bulk \u2192 Edit tracks sets the video track\u2019s language on every file you have ticked. It '
+          + 'shows which of them disagree before anything is written \u2014 \u201c312 will change, 88 '
+          + 'already say English\u201d \u2014 and the ones that already say it are left out of the run '
+          + 'rather than queued and skipped. Written into each file where it lies, so a library is a '
+          + 'minute rather than a week.'
+      },
+      {
+        title: 'Saving one change keeps you where you were',
+        body:
+          'Saving an edit on its own no longer throws you to the queue. It is a few bytes written into the '
+          + 'file, usually finished before the queue has finished drawing, and the row you were looking at '
+          + 'now re-reads itself when it is done. The metadata screen also reads the file before it opens, '
+          + 'so what you are editing is what is on disk rather than what the last scan found.'
+      },
+      {
+        title: 'A saved edit that changes nothing says so',
+        body:
+          'An edit whose values the file already holds used to be answered with \u201cAlready Plex-ready '
+          + '\u2014 nothing to change\u201d, which reads as the app having lost it. The queue now says the '
+          + 'file already says what you asked for, and lists what that was. Writing a tag a file already '
+          + 'carries no longer rewrites the file either, which it had been doing on every lookup.'
+      }
+    ]
+  },
+  {
     version: '0.5.2',
     headline: 'A file repaired in an earlier run stops being offered for the repair it has already had, tracks can be removed by hand, and the lists\u2019 columns can be dragged.',
     changes: [

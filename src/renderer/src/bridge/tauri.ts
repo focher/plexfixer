@@ -32,6 +32,8 @@ import { copyBackWidth } from '@shared/plex/copy-back.js'
 import { createBackupRegistry, findBackups } from '@shared/plex/backups-store.js'
 import { repairModeFor } from '@shared/mode.js'
 import { withOutput } from '@shared/plex/destination.js'
+import { IntakeRun } from '@shared/intake/run.js'
+import type { IntakeItem } from '@shared/intake/types.js'
 import type { BackupRecord } from '@shared/backups.js'
 import type {
   AboutInfo,
@@ -166,6 +168,7 @@ let runner: RepairRunner | undefined
 const scanProgress = emitter<ScanProgressEvent>()
 const scanComplete = emitter<ScanCompleteEvent>()
 const jobUpdate = emitter<Job>()
+const intakeUpdate = emitter<IntakeItem[]>()
 
 /** Scans that can still be cancelled, by the id the UI gave them. */
 const activeScans = new Map<string, AbortController>()
@@ -227,6 +230,175 @@ async function ensureRunner(): Promise<RepairRunner> {
   }
   setFact('ffmpeg', binaries.ffmpegPath)
   return runner
+}
+
+/* ------------------------------------------------------------------ *
+ * Watch folders
+ *
+ * The intake run is the only thing in this app that acts without being asked,
+ * so it is kept on a short leash: it exists only while the setting is on, it
+ * is stopped the moment the setting goes off, and every round is guarded so a
+ * slow one cannot overlap the next.
+ *
+ * Which source files have already been dealt with is the one thing that has to
+ * outlive the window. It is a handful of paths — a watch folder holds tens of
+ * files, not thousands — so it lives in localStorage rather than earning a
+ * database of its own, and is pruned of anything that is no longer on disk
+ * each time it is read.
+ * ------------------------------------------------------------------ */
+
+const HANDLED_KEY = 'videofilefixer.intake.handled'
+
+interface HandledFile {
+  path: string
+  sizeBytes: number
+}
+
+function readHandled(): HandledFile[] {
+  try {
+    const raw = localStorage.getItem(HANDLED_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw) as unknown
+    if (!Array.isArray(parsed)) return []
+    return parsed.filter(
+      (entry): entry is HandledFile =>
+        typeof entry === 'object' &&
+        entry !== null &&
+        typeof (entry as HandledFile).path === 'string' &&
+        typeof (entry as HandledFile).sizeBytes === 'number'
+    )
+  } catch {
+    // A corrupt list means some files are taken a second time, which is
+    // recoverable. Refusing to watch at all is not.
+    return []
+  }
+}
+
+function writeHandled(entries: readonly HandledFile[]): void {
+  try {
+    // Capped at the newest few thousand: a watch folder that has seen a
+    // hundred thousand files over a year does not need the first ninety.
+    localStorage.setItem(HANDLED_KEY, JSON.stringify(entries.slice(-4000)))
+  } catch (error) {
+    console.warn('Could not remember which arrivals have been dealt with', error)
+  }
+}
+
+let intake: IntakeRun | undefined
+let intakeTimer: ReturnType<typeof setInterval> | undefined
+let intakeItems: IntakeItem[] = []
+/**
+ * The intake-shaped part of the settings, as last acted on.
+ *
+ * Settings save on every keystroke — a text field in Settings writes once per
+ * character — and each save asks to re-sync the watcher. Without this, typing
+ * a folder name would rebuild the toolchain and restart the timer forty
+ * times, and the round in flight would be interrupted by each one.
+ */
+let intakeSignature = ''
+
+function signatureOf(settings: AppSettings): string {
+  return JSON.stringify([
+    settings.intakeEnabled,
+    settings.intakeWatchFolders,
+    settings.intakeMoviesRoot,
+    settings.intakeSeriesRoot,
+    settings.intakeHoldFolder,
+    settings.intakePollSeconds,
+    settings.intakeQuietSeconds,
+    settings.intakeTakeUnclaimed,
+    settings.intakeMode,
+    settings.intakeMovieTemplate,
+    settings.intakeEpisodeTemplate,
+    settings.radarrUrl,
+    settings.radarrApiKey,
+    settings.sonarrUrl,
+    settings.sonarrApiKey,
+    settings.mediaExtensions
+  ])
+}
+
+function stopIntake(): void {
+  if (intakeTimer) clearInterval(intakeTimer)
+  intakeTimer = undefined
+}
+
+/**
+ * Build or update the intake run from the settings as they now are.
+ *
+ * Returns nothing when watch folders are switched off, which is also when the
+ * timer is stopped — so turning the setting off is enough to make this feature
+ * cease to exist, with no half-running state left behind.
+ */
+async function ensureIntake(force = false): Promise<IntakeRun | undefined> {
+  const current = await settingsFrom(invoke('settings_get'))
+
+  /*
+   * A running watcher always hears about every settings change, however
+   * small: what a conversion is allowed to do is decided from the whole of
+   * the settings, not from the handful of fields in the signature, and a run
+   * holding yesterday's copy would convert to yesterday's rules.
+   */
+  intake?.settingsChanged(current)
+
+  const signature = signatureOf(current)
+  // What is expensive is the rest: reading the toolchain, building the run,
+  // restarting the timer. None of that changes unless one of these does, and
+  // a text field in Settings saves once per keystroke.
+  if (!force && signature === intakeSignature) return current.intakeEnabled ? intake : undefined
+  intakeSignature = signature
+
+  if (!current.intakeEnabled) {
+    stopIntake()
+    return undefined
+  }
+
+  const ready = await toolchain()
+  if ('problem' in ready) return undefined
+  const settings = ready.settings
+
+  if (!intake) {
+    const run = new IntakeRun({
+      settings,
+      host: ready.host,
+      ffprobePath: ready.ffprobePath,
+      fetch: (request) => invoke<HttpReply>('net_fetch', { request }),
+      convert: (result, convertSettings, mode) => {
+        // The runner is reached synchronously here on purpose: `convert` is
+        // called in the middle of a round, and awaiting a rebuild of the
+        // toolchain inside it would let a second round start.
+        if (!runner) return undefined
+        return runner.enqueue({ result, settings: convertSettings, mode })
+      },
+      onItems: (items) => {
+        intakeItems = [...items]
+        intakeUpdate.emit(intakeItems)
+      },
+      onHandled: (path, sizeBytes) => {
+        const kept = readHandled().filter((entry) => entry.path !== path)
+        writeHandled([...kept, { path, sizeBytes }])
+      }
+    })
+    run.remember(readHandled())
+    intake = run
+    // Built here rather than on the first repair: an arrival needs ffmpeg,
+    // and discovering that it is missing halfway through a round would fail
+    // files rather than saying so once.
+    await ensureRunner().catch((error: unknown) => {
+      console.warn('Watch folders are on, but the toolchain is not ready', error)
+    })
+    jobUpdate.on((job) => intake?.noteJob(job))
+  } else {
+    intake.settingsChanged(settings)
+  }
+
+  const every = Math.max(5, settings.intakePollSeconds) * 1000
+  stopIntake()
+  intakeTimer = setInterval(() => {
+    void intake?.round().catch((error: unknown) => console.warn('A watch-folder round failed', error))
+  }, every)
+
+  return intake
 }
 
 async function settingsFrom(promise: Promise<unknown>): Promise<AppSettings> {
@@ -478,11 +650,15 @@ function buildApi() {
       update: async (patch: Partial<AppSettings>): Promise<AppSettings> => {
         const settings = await settingsFrom(invoke('settings_update', { patch }))
         applyToRunningQueue(settings)
+        // Watch folders follow the setting rather than a start button, so
+        // every save is where that is acted on.
+        void ensureIntake().catch((error: unknown) => console.warn('Could not apply the watch-folder settings', error))
         return settings
       },
       reset: async (): Promise<AppSettings> => {
         const settings = await settingsFrom(invoke('settings_reset'))
         applyToRunningQueue(settings)
+        void ensureIntake().catch((error: unknown) => console.warn('Could not apply the watch-folder settings', error))
         return settings
       }
     },
@@ -1074,6 +1250,31 @@ function buildApi() {
        */
       copyBack: (): CopyBackReport | undefined => runner?.copyBackReport()
     },
+    intake: {
+      /**
+       * Start watching, or stop, according to the settings as they now are.
+       *
+       * Called once when the window opens and again whenever settings change,
+       * so there is one answer to "is this running" and it is the setting.
+       */
+      sync: async (): Promise<boolean> => {
+        const run = await ensureIntake(true)
+        if (run) void run.round().catch((error: unknown) => console.warn('A watch-folder round failed', error))
+        return run !== undefined
+      },
+      list: (): Promise<IntakeItem[]> => Promise.resolve(intakeItems),
+      /** Go round now, rather than waiting for the timer. */
+      poll: async (): Promise<void> => {
+        const run = await ensureIntake()
+        await run?.round()
+      },
+      release: async (id: string): Promise<void> => intake?.release(id),
+      retry: async (id: string): Promise<void> => intake?.retry(id),
+      discard: async (id: string): Promise<void> => intake?.discard(id),
+      clearSettled: async (): Promise<void> => intake?.clearSettled(),
+      onUpdate: (listener: (items: IntakeItem[]) => void): Unsubscribe => intakeUpdate.on(listener)
+    },
+
     shell: {
       reveal: (path: string): Promise<void> => revealItemInDir(path),
       fileMenu: (path: string): Promise<void> => invoke('file_context_menu', { path })

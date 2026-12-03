@@ -135,7 +135,22 @@ export const DEFAULT_SETTINGS: AppSettings = {
   bazarrApiKey: '',
 
   // No rules of your own until you write one.
-  userModules: []
+  userModules: [],
+
+  /* --- watch folders: off, with nothing named --------------------------- */
+  intakeEnabled: false,
+  intakeWatchFolders: [],
+  intakeMoviesRoot: '',
+  intakeSeriesRoot: '',
+  intakeHoldFolder: '',
+  intakePollSeconds: 30,
+  intakeQuietSeconds: 60,
+  intakeTakeUnclaimed: true,
+  intakeMode: 'safe-remux',
+  // The two patterns Plex asks for, which is what an arrival needs and what
+  // the repair templates deliberately do not default to.
+  intakeMovieTemplate: '{title} ({year})',
+  intakeEpisodeTemplate: '{show} - S{season}E{episode} - {title}'
 }
 
 /** Merge persisted settings over the defaults, dropping unknown keys. */

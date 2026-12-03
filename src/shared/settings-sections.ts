@@ -22,6 +22,7 @@ export type SettingsSectionId =
   | 'services'
   | 'subtitles'
   | 'output'
+  | 'watch'
   | 'transcoding'
   | 'remote'
   | 'ffmpeg'
@@ -43,6 +44,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   { id: 'services', label: 'Services', hint: 'Radarr, Sonarr and Bazarr, if you run them' },
   { id: 'subtitles', label: 'Subtitles', hint: 'Finding them, timing them, writing them from the audio' },
   { id: 'output', label: 'Output', hint: 'Where repaired files go, and backups' },
+  { id: 'watch', label: 'Watch folders', hint: 'Take new downloads, convert them, and file them away' },
   { id: 'transcoding', label: 'Transcoding', hint: 'Encoder and quality, when a re-encode is needed' },
   { id: 'remote', label: 'Remote host', hint: 'Run the work where the files are' },
   { id: 'ffmpeg', label: 'FFmpeg', hint: 'The binaries, and which extensions are scanned' }

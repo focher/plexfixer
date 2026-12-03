@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import type { AppSettings, EnvironmentInfo, ModeOverrides, RemoteCheck, RepairMode } from '@shared/types.js'
 import { languageName, languageOptions } from '@shared/languages.js'
 import { MODE_LABEL, resolveMode } from '@shared/mode.js'
@@ -128,8 +128,20 @@ export interface SettingsPanelProps {
   onAddFolderOverride: () => void
   onChange: (patch: Partial<AppSettings>) => void
   onReset: () => void
-  /** Pick a folder for one of the two folder settings in Output. */
-  onPickDirectory: (field: 'outputDirectory' | 'scratchDirectory') => void
+  /** Pick a folder for one of the folder settings in Output or Watch folders. */
+  onPickDirectory: (
+    field: 'outputDirectory' | 'scratchDirectory' | 'intakeMoviesRoot' | 'intakeSeriesRoot' | 'intakeHoldFolder'
+  ) => void
+  /** Choose another folder to watch, and add it to the list. */
+  onAddWatchFolder: () => void
+  /**
+   * Open this section instead of the remembered one.
+   *
+   * Sent by something elsewhere in the app that is pointing at a setting —
+   * "Open Watch folders" on the arrivals tab — so the click lands on the
+   * screen it named rather than wherever Settings was left last time.
+   */
+  openSection?: SettingsSectionId
   onPickBinary: (name: 'ffmpeg' | 'ffprobe' | 'whisper' | 'whisper-model') => void
   onRefreshEnvironment: () => void
   /** Find every backup under the library, confirm, and remove them. */
@@ -160,6 +172,13 @@ export default function SettingsPanel(props: SettingsPanelProps): React.JSX.Elem
       return sectionFrom(undefined)
     }
   })
+
+  // Keyed on the request rather than applied on every render, so choosing a
+  // different section by hand afterwards is not undone by the next render.
+  const asked = props.openSection
+  useEffect(() => {
+    if (asked) setSection(asked)
+  }, [asked])
 
   const show = useCallback((id: SettingsSectionId): void => {
     setSection(id)
@@ -199,6 +218,7 @@ export default function SettingsPanel(props: SettingsPanelProps): React.JSX.Elem
         {section === 'services' ? <ServicesSection {...props} /> : null}
         {section === 'subtitles' ? <SubtitlesSection {...props} /> : null}
         {section === 'output' ? <OutputSection {...props} /> : null}
+        {section === 'watch' ? <WatchSection {...props} /> : null}
         {section === 'transcoding' ? <TranscodingSection {...props} /> : null}
         {section === 'remote' ? (
           <RemoteSection settings={props.settings} environment={props.environment} onChange={props.onChange} />
@@ -1707,6 +1727,174 @@ function OutputSection(props: SettingsPanelProps): React.JSX.Element {
         />
         <span className="muted">Walk into subfolders when a folder is scanned</span>
       </Field>
+    </section>
+  )
+}
+
+/**
+ * Watch folders — the one part of this app that acts on its own.
+ *
+ * Laid out in the order the questions actually arise: switch it on, say what
+ * to watch, say where things go, and only then the two dials about when a
+ * file counts as finished. The explanations are longer here than anywhere
+ * else in Settings on purpose — everything on this screen happens while
+ * nobody is looking, and a setting whose effect is invisible has to say what
+ * it will do before it does it.
+ */
+function WatchSection(props: SettingsPanelProps): React.JSX.Element {
+  const { settings } = props
+  const set = props.onChange
+  const folders = settings.intakeWatchFolders
+  const noRoots = settings.intakeMoviesRoot.trim() === '' && settings.intakeSeriesRoot.trim() === ''
+
+  return (
+    <section>
+      <h3>Watch folders</h3>
+      <p className="section-hint">
+        Take what a download client drops in a folder, convert it to an m4v, tag it, name it and file it away —
+        without being asked. It runs only while Video File Fixer is open.
+      </p>
+
+      <Field
+        label="Watching"
+        inline
+        hint="Nothing is read, converted or written until this is on."
+      >
+        <input
+          type="checkbox"
+          checked={settings.intakeEnabled}
+          onChange={(event) => set({ intakeEnabled: event.target.checked })}
+        />
+        <span className="muted">Watch these folders and process what arrives</span>
+      </Field>
+
+      {settings.intakeEnabled && (folders.length === 0 || noRoots) ? (
+        <p className="settings-warn">
+          {folders.length === 0
+            ? 'Nothing is being watched yet — add a folder below.'
+            : 'No library folder is set, so everything that arrives will be held rather than filed.'}
+        </p>
+      ) : null}
+
+      <Field label="Folders to watch" hint="Where your download client finishes files. Read only — nothing in them is moved, renamed or deleted.">
+        <div className="watch-folders">
+          {folders.length === 0 ? <p className="block-note">None yet.</p> : null}
+          {folders.map((folder) => (
+            <div className="watch-folder" key={folder}>
+              <span className="mono" title={folder}>
+                {folder}
+              </span>
+              <button
+                onClick={() => set({ intakeWatchFolders: folders.filter((one) => one !== folder) })}
+                aria-label={`Stop watching ${folder}`}
+              >
+                Remove
+              </button>
+            </div>
+          ))}
+          <button onClick={props.onAddWatchFolder}>Add a folder…</button>
+        </div>
+      </Field>
+
+      <Field label="Films go in" hint="A folder per film underneath, named the same as the film, which is what Plex asks for.">
+        <div className="control inline">
+          <input type="text" value={settings.intakeMoviesRoot} readOnly placeholder="Not set" />
+          <button onClick={() => props.onPickDirectory('intakeMoviesRoot')}>Choose…</button>
+        </div>
+      </Field>
+
+      <Field label="Series go in" hint="A folder per series, then Season 01, Season 02 — and Specials for season zero.">
+        <div className="control inline">
+          <input type="text" value={settings.intakeSeriesRoot} readOnly placeholder="Not set" />
+          <button onClick={() => props.onPickDirectory('intakeSeriesRoot')}>Choose…</button>
+        </div>
+      </Field>
+
+      <Field
+        label="Hold folder"
+        hint={`Where a file that fails the rules is parked. Empty puts it in a "${'.videofilefixer-hold'}" folder under the library root it would have gone to, which costs a rename rather than a copy.`}
+      >
+        <div className="control inline">
+          <input type="text" value={settings.intakeHoldFolder} readOnly placeholder="Beside the library" />
+          <button onClick={() => props.onPickDirectory('intakeHoldFolder')}>Choose…</button>
+          {settings.intakeHoldFolder.trim() !== '' ? (
+            <button onClick={() => set({ intakeHoldFolder: '' })}>Clear</button>
+          ) : null}
+        </div>
+      </Field>
+
+      <Field label="Film names">
+        <input
+          type="text"
+          value={settings.intakeMovieTemplate}
+          onChange={(event) => set({ intakeMovieTemplate: event.target.value })}
+        />
+      </Field>
+
+      <Field
+        label="Episode names"
+        hint="The same fields the Output patterns use. A file whose pattern cannot be filled in is held rather than filed under a name nobody can read."
+      >
+        <input
+          type="text"
+          value={settings.intakeEpisodeTemplate}
+          onChange={(event) => set({ intakeEpisodeTemplate: event.target.value })}
+        />
+      </Field>
+
+      <Field
+        label="Conversion"
+        hint="Safe remux holds anything that would need its video re-encoded, rather than spending hours on it unattended."
+      >
+        <select
+          value={settings.intakeMode}
+          onChange={(event) => set({ intakeMode: event.target.value as AppSettings['intakeMode'] })}
+        >
+          <option value="safe-remux">Lossless only — hold anything that needs a re-encode</option>
+          <option value="force-transcode">Re-encode when a remux will not do it</option>
+        </select>
+      </Field>
+
+      <Field label="Check every" hint="How often the folders and the Radarr/Sonarr queues are read.">
+        <div className="control inline">
+          <input
+            type="number"
+            min={5}
+            max={3600}
+            value={settings.intakePollSeconds}
+            onChange={(event) => set({ intakePollSeconds: Number(event.target.value) })}
+          />
+          <span className="muted">seconds</span>
+        </div>
+      </Field>
+
+      <Field
+        label="Files nobody claimed"
+        inline
+        hint="Radarr and Sonarr saying a download is finished is a statement and is acted on at once. This is the fallback for anything they have never heard of."
+      >
+        <input
+          type="checkbox"
+          checked={settings.intakeTakeUnclaimed}
+          onChange={(event) => set({ intakeTakeUnclaimed: event.target.checked })}
+        />
+        <span className="muted">Take them once they have stopped changing</span>
+      </Field>
+
+      {settings.intakeTakeUnclaimed ? (
+        <Field label="Quiet period" hint="How long an unclaimed file must hold still — same size, same timestamp — before it counts as finished.">
+          <div className="control inline">
+            <input
+              type="number"
+              min={0}
+              max={3600}
+              value={settings.intakeQuietSeconds}
+              onChange={(event) => set({ intakeQuietSeconds: Number(event.target.value) })}
+            />
+            <span className="muted">seconds</span>
+          </div>
+        </Field>
+      ) : null}
     </section>
   )
 }
